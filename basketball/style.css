@@ -28,7 +28,9 @@ details { font-size: 15px; } summary { cursor: pointer; font-weight: 700; }
 #cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .55); }
 #toast { position: absolute; left: 0; right: 0; top: 84px; display: grid; justify-items: center; opacity: 0; transition: opacity .25s; } #toast.on { opacity: 1; animation: pop .28s cubic-bezier(.2, 1.5, .5, 1); }
 #toastBig { font: clamp(44px, 7vw, 84px)/1 var(--disp); } #toastSmall { font-size: 20px; font-weight: 700; } @keyframes pop { from { transform: scale(.7); } }
-#hint { position: absolute; left: 0; right: 0; bottom: 122px; text-align: center; font: 22px var(--disp); color: #ffe2b0; }
+#sta { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 14px; font-weight: 700; } #sta > div { flex: 1; height: 14px; border-radius: 4px; background: rgba(18, 11, 9, .75); overflow: hidden; } #sta i { display: block; height: 100%; width: calc(var(--s, 1) * 100%); background: #5fcf7a; border-radius: 4px; }
+#sta.low i { background: #f2b632; } #sta.out i { background: #ef4637; } #sta.out > div { animation: tired .5s infinite alternate; } @keyframes tired { to { box-shadow: 0 0 0 2px #ef4637; } }
+#hint { position: absolute; left: 0; right: 0; bottom: 150px; text-align: center; font: 22px var(--disp); color: #ffe2b0; text-shadow: 0 0 4px #000, 0 0 10px rgba(0, 0, 0, .9); }
 #gauge { position: absolute; left: 50%; bottom: 34px; width: min(420px, 60vw); transform: translateX(-50%); }
 .nums { display: flex; justify-content: space-between; } .nums b { font: 26px/1 var(--disp); font-variant-numeric: tabular-nums; }
 .bar { position: relative; height: 16px; margin-top: 6px; background: rgba(18, 11, 9, .75); border-radius: 4px; } .fill { height: 100%; border-radius: 4px; background: var(--wood); width: calc(var(--p) * 100%); }
@@ -36,7 +38,7 @@ details { font-size: 15px; } summary { cursor: pointer; font-weight: 700; }
 #jump { position: absolute; left: calc(50% + min(210px, 30vw) + 22px); bottom: 34px; width: 14px; height: 92px; border-radius: 4px; background: rgba(18, 11, 9, .75); opacity: 0; display: flex; align-items: flex-end; overflow: hidden; } #jump.on { opacity: 1; } #jump div { width: 100%; height: calc(var(--c, 0) * 100%); background: #7fb4ff; }
 .keys { position: absolute; left: 22px; bottom: 30px; list-style: none; padding: 0; display: grid; gap: 7px; font-size: 14px; } kbd { font: 700 13px/1 inherit; font-family: inherit; display: inline-block; padding: 4px 8px; margin: 0 7px 0 0; border-radius: 4px; background: rgba(251, 243, 228, .92); color: var(--ink); text-shadow: none; } .keys kbd + kbd, .keys li kbd:not(:first-child) { margin-left: 8px; }
 @media (max-width: 1080px) { .keys { display: none; } .panel { gap: 14px; } }
-@media (prefers-reduced-motion: reduce) { #toast.on { animation: none; } }
+@media (prefers-reduced-motion: reduce) { #toast.on, #sta.out > div { animation: none; } }
 #loading p { font: 18px/1.7 "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; text-align: left; user-select: text; } #loading p.big { font: 32px/1.3 var(--disp); margin-bottom: 14px; } #loading p.why { margin-top: 18px; font-size: 14px; max-width: 640px; color: var(--wood); overflow-wrap: anywhere; }
 .panel.wide { width: min(720px, 100%); } .panel header { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; } .panel header h2 { overflow-wrap: anywhere; }
 button.sm { font-size: 16px; padding: 11px 15px; } button:disabled { opacity: .5; cursor: default; filter: none; } .dim { opacity: .75; }

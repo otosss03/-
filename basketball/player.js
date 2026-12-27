@@ -149,7 +149,7 @@ export class Player {
     const fw = lz < 0 ? 1 : -0.5;
     let lean = (0.03 + 0.07 * jog + 0.1 * run) * w * fw + Math.max(-0.16, Math.min(0.16, this.acc * 0.012)) + 0.42 * s.charge + (mode === 'dribble' ? 0.12 : 0) + this.dip * 1.2;
     if (s.air) lean = mode === 'dunk' ? 0.2 : mode === 'hang' ? -0.12 : 0.02;
-    if (mode === 'steal') lean += 0.3;
+    if (mode === 'steal') lean += 0.3; if (s.tired && !s.air) lean += 0.13 + 0.04 * Math.sin(this.time * 7); // 지치면 숙이고 헐떡인다
     this.lean += (lean - this.lean) * k(12); this.leanX += (lx * -0.02 - this.leanX) * k(10);
     const T = this.torso, Hp = this.pelvis, sway = -0.018 * rf * (1 - run * 0.4), bx = mode === 'dribble' || !hold ? 1 : 0.5;
     Hp.position.set(sway, this.py, 0.03 * s.charge); Hp.rotation.set(-this.lean * 0.45, 0.17 * rf * amp, this.leanX * 0.5 + 0.05 * rf * amp); Hp.updateMatrix();

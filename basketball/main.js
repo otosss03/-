@@ -43,7 +43,10 @@ function setTag(i, name) { const t = tags[i]; if (t.name === name) return; t.nam
 
 // ───── 게임 상태
 // 자리 번호 i: 짝수 = 레드(골대 0번 공격), 홀수 = 블루(골대 1번 공격). me = -1 이면 관전
-const mk = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, charge: 0, charging: false, air: false, act: '', actT: 0, dr: 0, drOn: false, aim: false, carry: 0, stealT: 0, mode: 'idle' });
+const mk = () => ({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, charge: 0, charging: false, air: false, act: '', actT: 0, dr: 0, drOn: false, aim: false, carry: 0, stealT: 0, mode: 'idle', st: 100, wait: 0, tired: false });
+// 스태미나(0~100): 초당 소모·회복량, 동작별 소모량. 바닥나면 back까지 찰 때 못 달린다
+const STA = { run: 16, jog: 10, rest: 22, delay: 0.5, jump: 8, high: 10, steal: 5, dunk: 10, back: 30, round: 40, weak: 0.62 };
+function spend(p, n) { p.st = Math.max(0, p.st - n); p.wait = STA.delay; if (p.st <= 0) p.tired = true; }
 let mode = 'menu', me = 0, pl = [mk(), mk(), mk(), mk()], b = P.newBall(), owner = 0, power = 45, pdir = 1, time = 0, paused = true;
 let shot = null, noPick = [0, 0, 0, 0], lastOwner = 0, scoreT = -9, sc = [0, 0], phase = 'play', phaseT = 0, clock = 24, names = ['나', '', '', ''], prac = { a: 0, m: 0, st: 0, best: +store.get('best', 0), pts: 0 };
 let link = null, isHost = true, seq = 0, seen = [0, 0, 0, 0], net = [null, null, null, null], size = 2, turn = [0, 0], winT = 0, blkT = 0;
@@ -54,7 +57,7 @@ const has = (i) => i >= 0 && owner === i, on = (i) => i < size && !!names[i], se
 const teamName = (t) => (size === 2 ? names[t] || TEAM[t] : TEAM[t]);
 
 function spawn(i, h) { // h: 공을 갖고 시작하는 자리
-  const p = pl[i], s = team(i) ? -1 : 1, off2 = size === 4 && seats().filter((j) => team(j) === team(i)).length > 1; Object.assign(p, mk(), { yaw: team(i) ? Math.PI : 0 });
+  const p = pl[i], s = team(i) ? -1 : 1, off2 = size === 4 && seats().filter((j) => team(j) === team(i)).length > 1; Object.assign(p, mk(), { yaw: team(i) ? Math.PI : 0, st: Math.min(100, p.st + STA.round) }); // 골이 들어가면 조금 회복
   if (!inMatch()) { p.z = P.HOOPS[0].z + 5.2; p.yaw = 0; return; }
   if (i === h) p.z = s * 9.6; else if (team(i) === team(h)) { p.z = s * 5; p.x = 4.5 * s; } else { p.z = s * -1.5; if (off2) { p.x = i < 2 ? 0 : 4.5 * -s; if (i >= 2) p.z = s * 1; } }
 }
@@ -127,10 +130,10 @@ function click() {
     if (h >= 0) {
       const H = P.HOOPS[h]; let ux = p.x - H.x, uz = p.z - H.z; if (uz * H.s > -0.12) uz = -0.12 * H.s; const l = Math.hypot(ux, uz) || 1; ux /= l; uz /= l;
       const yaw = Math.atan2(ux, uz), c = Math.cos(yaw), s = Math.sin(yaw);
-      p.act = 'dunk'; p.actT = 0; p.drOn = false; p.yaw = yaw + Math.PI * 2 * Math.round((p.yaw - yaw) / (Math.PI * 2)); p.from = [p.x, p.y, p.z]; p.to = [H.x - (0.14 * c - 0.42 * s), 0.86, H.z - (-0.14 * s - 0.42 * c)]; p.hi = h; p.charging = false; p.charge = 0; play('throw');
+      p.act = 'dunk'; p.actT = 0; spend(p, STA.dunk); p.drOn = false; p.yaw = yaw + Math.PI * 2 * Math.round((p.yaw - yaw) / (Math.PI * 2)); p.from = [p.x, p.y, p.z]; p.to = [H.x - (0.14 * c - 0.42 * s), 0.86, H.z - (-0.14 * s - 0.42 * c)]; p.hi = h; p.charging = false; p.charge = 0; play('throw');
     } else { p.act = 'shoot'; p.actT = 0; p.rel = false; p.drOn = false; }
   } else if (!has(me) && !p.act && time > p.stealT && inMatch()) {
-    p.act = 'steal'; p.actT = 0; p.stealT = time + 0.9; play('throw'); if (isHost) trySteal(me); else link.send({ t: 'steal' });
+    p.act = 'steal'; p.actT = 0; spend(p, STA.steal); p.stealT = time + 0.9; play('throw'); if (isHost) trySteal(me); else link.send({ t: 'steal' });
   }
 }
 const SHOT = 0, SLAM = 1, PASS = 2;
@@ -216,7 +219,7 @@ let jumpUp = true;
 function tickMe(h) {
   const p = pl[me], act = active() && phase !== 'over' && phase !== 'ready'; p.actT += h;
   const mx = act ? (key.KeyD ? 1 : 0) - (key.KeyA ? 1 : 0) : 0, mz = act ? (key.KeyW ? 1 : 0) - (key.KeyS ? 1 : 0) : 0, ml = Math.hypot(mx, mz) || 1;
-  const [fx, fz] = fwd(p.yaw), rx = -fz, rz = fx, run = act && (key.ShiftLeft || key.ShiftRight) && mz >= 0;
+  const [fx, fz] = fwd(p.yaw), rx = -fz, rz = fx, shift = act && (key.ShiftLeft || key.ShiftRight) && mz >= 0, run = shift && !p.tired;
   if (p.act === 'dunk') {
     if (!has(me)) { p.act = ''; return; } // 덩크 중에 블록당함
     const T = DUNK.time, u = Math.min(1, p.actT / T), e = u * u * (3 - 2 * u); p.x = p.from[0] + (p.to[0] - p.from[0]) * e; p.z = p.from[2] + (p.to[2] - p.from[2]) * e; p.y = p.from[1] + (p.to[1] - p.from[1]) * Math.sin((u * Math.PI) / 2); p.vx = p.vz = p.vy = 0;
@@ -241,15 +244,17 @@ function tickMe(h) {
   if (p.drOn) { const o = p.dr; p.dr += h / (run ? 0.46 : 0.56); if (o < 0.5 && p.dr >= 0.5) play('floor', 3.4); if (p.dr >= 1) { if (dk && !p.charging) p.dr -= 1; else { p.drOn = false; p.dr = 0; } } p.carry = 0; }
   const moving = mx || mz; if (mine && !p.drOn && !p.air && moving) p.carry += h; else if (!moving && !mine) p.carry = 0;
   const trav = inMatch() && mine && !p.drOn && p.carry > 1.2;
+  if (run && moving && !p.air && !p.aim && !trav) spend(p, STA.run * h);
+  else if ((p.wait -= h) <= 0 && !p.air) { p.st = Math.min(100, p.st + (moving ? STA.jog : STA.rest) * h); if (p.st >= STA.back) p.tired = false; }
   let sp = run ? 6.6 : 3.6; if (mz < 0) sp = 3; if (p.aim) sp = 1.7; if (trav) sp = 1.5; sp *= 1 - (mine ? 0.5 : 0.3) * p.charge; if (mine && run) sp *= 0.94;
   const tx = ((fx * mz + rx * mx) / ml) * sp, tz = ((fz * mz + rz * mx) / ml) * sp, k = p.air ? 2.2 : ml && (mx || mz) && Math.hypot(tx, tz) >= Math.hypot(p.vx, p.vz) - 0.2 ? 15 : 21, dx = tx - p.vx, dz = tz - p.vz, dl = Math.hypot(dx, dz), ac = Math.min(1, (k * h) / (dl || 1));
   if (!p.air && dl > 5.5 && Math.random() < 0.06) play('squeak'); p.vx += dx * ac; p.vz += dz * ac;
   // 점프 (누르고 있으면 힘을 모음)
   const guard = inMatch() && !mine; // 수비할 때는 누르는 즉시 뛰고, 계속 누르고 있으면 더 높이 뜬다
   if (!key.Space) jumpUp = true;
-  if (guard && act && key.Space && !p.air && jumpUp) { jumpUp = false; p.charging = false; p.charge = 0; p.vy = Math.sqrt(2 * P.G * 0.6); p.air = true; p.y = 0.001; play('squeak'); }
+  if (guard && act && key.Space && !p.air && jumpUp) { jumpUp = false; p.charging = false; p.charge = 0; p.vy = Math.sqrt(2 * P.G * 0.6 * (p.tired ? STA.weak : 1)); spend(p, STA.jump); p.air = true; p.y = 0.001; play('squeak'); }
   else if (!guard && act && key.Space && !p.air && p.act !== 'shoot') { p.charging = true; p.charge = Math.min(1, p.charge + h / 0.7); }
-  else if (p.charging) { p.charging = false; if (!p.air && act && !guard) { p.vy = Math.sqrt(2 * P.G * (0.42 + 0.73 * p.charge)); p.air = true; p.y = 0.001; play('squeak'); } }
+  else if (p.charging) { p.charging = false; if (!p.air && act && !guard) { p.vy = Math.sqrt(2 * P.G * (0.42 + 0.73 * p.charge) * (p.tired ? STA.weak : 1)); spend(p, STA.jump * 0.5 + STA.high * p.charge); p.air = true; p.y = 0.001; play('squeak'); } }
   else p.charge = Math.max(0, p.charge - h * 6);
   if (p.air) { p.vy -= P.G * (guard && key.Space && p.vy > 0 ? 0.6 : 1) * h; p.y += p.vy * h; if (p.y <= 0) { p.y = 0; p.vy = 0; p.air = false; play('floor', 0.8); } }
   p.x += p.vx * h; p.z += p.vz * h; P.pushOut(p);
@@ -303,12 +308,12 @@ let lastResult = '';
 
 // ───── 통신
 const r3 = (v) => Math.round(v * 1000) / 1000;
-const pack = (p, i) => [p.x, p.y, p.z, p.vx, p.vy, p.vz, p.yaw, p.pitch, p.charge, p.dr].map(r3).concat([p.air ? 1 : 0, p.drOn ? 1 : 0, p.aim ? 1 : 0, p.act, r3(p.actT), p.rel ? 1 : 0]);
+const pack = (p, i) => [p.x, p.y, p.z, p.vx, p.vy, p.vz, p.yaw, p.pitch, p.charge, p.dr].map(r3).concat([p.air ? 1 : 0, p.drOn ? 1 : 0, p.aim ? 1 : 0, p.act, r3(p.actT), p.rel ? 1 : 0, p.tired ? 1 : 0]);
 const rttOf = (i) => (isHost ? link?.mem.get(room.seats[i])?.rtt : link?.rtt) ?? 0.08;
 function unpack(i, a) {
   if (!Array.isArray(a) || a.length < 16 || !a.slice(0, 10).every(Number.isFinite)) return; const p = pl[i];
   net[i] = { x: clamp(a[0], -P.ROAM.x, P.ROAM.x), y: clamp(a[1], 0, 2), z: clamp(a[2], -P.ROAM.z, P.ROAM.z), vx: clamp(a[3], -9, 9), vy: clamp(a[4], -9, 9), vz: clamp(a[5], -9, 9), yaw: a[6], pitch: a[7], charge: clamp(a[8], 0, 1), air: !!a[10], act: a[13], age: 0 };
-  const d = !!a[11]; if (!p.drOn || !d || Math.abs(p.dr - a[9]) > 0.3) p.dr = clamp(a[9], 0, 1); p.drOn = d; p.aim = !!a[12]; if (p.act !== a[13]) p.actT = 0; p.act = ['shoot', 'dunk', 'hang', 'steal', 'pass'].includes(a[13]) ? a[13] : ''; p.rel = !!a[15];
+  const d = !!a[11]; if (!p.drOn || !d || Math.abs(p.dr - a[9]) > 0.3) p.dr = clamp(a[9], 0, 1); p.drOn = d; p.aim = !!a[12]; if (p.act !== a[13]) p.actT = 0; p.act = ['shoot', 'dunk', 'hang', 'steal', 'pass'].includes(a[13]) ? a[13] : ''; p.rel = !!a[15]; p.tired = !!a[16];
 }
 let sendN = 0;
 function sendState() {
@@ -428,7 +433,7 @@ function begin(m) {
   seq = 0; seen = [0, 0, 0, 0]; noPick = [0, 0, 0, 0]; scoreT = -9; live = -1; blkT = 0; view = -1; net = [null, null, null, null]; bodies(); ui();
 }
 function startPractice() { leave(); me = 0; isHost = true; size = 2; names = ['나', '', '', '']; prac = { a: 0, m: 0, st: 0, best: prac.best, pts: 0 }; begin('practice'); resetRound(0); grab(); }
-function startMatch(h) { sc = [0, 0]; begin('match'); resetRound(h); phase = 'ready'; ui(); if (me >= 0 && paused && !DEBUG) try { $('view').requestPointerLock()?.catch?.(() => {}); } catch {} if (DEBUG) { paused = false; ui(); } }
+function startMatch(h) { sc = [0, 0]; pl.forEach((p) => { p.st = 100; }); begin('match'); resetRound(h); phase = 'ready'; ui(); if (me >= 0 && paused && !DEBUG) try { $('view').requestPointerLock()?.catch?.(() => {}); } catch {} if (DEBUG) { paused = false; ui(); } }
 function leave(msg) { link?.close(); link = null; finder?.close(); finder = null; mode = 'menu'; phase = 'play'; paused = true; if (document.pointerLockElement) document.exitPointerLock(); me = 0; owner = 0; size = 2; names = ['나', '', '', '']; spawn(0, 0); bodies(); show('menu'); $('notice').textContent = msg || ''; $('notice').hidden = !msg; if (msg === undefined) setTimeout(() => autoUpdate(), 300); }
 const ERR = { 'peer-unavailable': '방을 찾을 수 없어요. 방장이 방을 열어 둔 상태인지 확인해 주세요.', timeout: '연결이 안 됐어요. 회사나 학교 와이파이라면 휴대폰 핫스팟으로 바꿔 보세요.', load: '접속 기능을 불러오지 못했어요. 새로고침해 주세요.', 'browser-incompatible': '이 브라우저는 멀티를 지원하지 않아요. 크롬으로 열어 주세요.', slots: '공개 방 8개가 모두 찼어요. "비공개"를 켜고 만들면 링크로 할 수 있어요.', net: '접속 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.' };
 $('name').value = store.get('name', '');
@@ -448,12 +453,13 @@ if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)'
 const tv = new THREE.Vector3(); let tvSnap = true; const camP = new THREE.Vector3(0, 3, 0), look = new THREE.Vector3(), M = new THREE.Matrix4(); let ideal = -1, hudN = 0, camY = 0;
 function hud() {
   const p = pl[Math.max(0, me)], T = (id, v) => { const e = $(id); if (e.textContent !== String(v)) e.textContent = v; };
+  $('sta').style.setProperty('--s', p.st / 100); $('sta').className = p.tired ? 'out' : p.st < 35 ? 'low' : '';
   $('gauge').style.setProperty('--p', power / 100); T('pw', Math.round(power)); T('ang', Math.round(elev(p) / RAD) + '°'); $('jump').style.setProperty('--c', p.charge); $('jump').classList.toggle('on', p.charging);
   if (mode === 'practice') { T('pMade', `${prac.m}/${prac.a}`); T('pRate', prac.a ? Math.round((prac.m / prac.a) * 100) + '%' : '-'); T('pStreak', prac.st); T('pBest', prac.best); }
   else { T('n0', teamName(0)); T('n1', teamName(1)); if (me < 0) T('specWho', view < 0 ? '중계 화면' : `${names[view]} 시점`); T('s0', sc[0]); T('s1', sc[1]); T('clk', Math.max(0, Math.ceil(clock))); }
   if (hudN % 3 === 0) { ideal = -1; const hi = fwd(p.yaw)[1] < 0 ? 0 : 1, q = launch(p, power); if (mode === 'practice' && has(me) && set.arc) { const v = P.idealSpeed(q.x, q.y, q.z, elev(p), hi); if (v) ideal = (v - V0) / (V1 - V0); } } hudN++;
   const mk = $('ideal'); mk.hidden = !(ideal >= 0 && ideal <= 1); mk.style.left = ideal * 100 + '%';
-  let hint = ''; if (has(me)) { if (canDunk(p) >= 0) hint = '좌클릭: 덩크!'; else if (inMatch() && p.carry > 1.2 && !p.drOn) hint = '공을 들고 오래 못 뛰어요. Ctrl로 드리블하세요'; } else if (mode === 'practice' && owner < 0 && time - freeT > 2) hint = 'R: 공 가져오기'; else if (inMatch() && me >= 0 && phase === 'play' && owner >= 0 && team(owner) !== team(me) && (pl[owner].aim || pl[owner].charge > 0.15) && Math.hypot(pl[owner].x - p.x, pl[owner].z - p.z) < 1.9) hint = 'Space: 지금 막으세요!'; T('hint', hint);
+  let hint = ''; if (me >= 0 && p.tired && (key.ShiftLeft || key.ShiftRight)) hint = '지쳤어요. 잠깐 멈추거나 걸으면 회복돼요'; else if (has(me)) { if (canDunk(p) >= 0) hint = '좌클릭: 덩크!'; else if (inMatch() && p.carry > 1.2 && !p.drOn) hint = '공을 들고 오래 못 뛰어요. Ctrl로 드리블하세요'; } else if (mode === 'practice' && owner < 0 && time - freeT > 2) hint = 'R: 공 가져오기'; else if (inMatch() && me >= 0 && phase === 'play' && owner >= 0 && team(owner) !== team(me) && (pl[owner].aim || pl[owner].charge > 0.15) && Math.hypot(pl[owner].x - p.x, pl[owner].z - p.z) < 1.9) hint = 'Space: 지금 막으세요!'; T('hint', hint);
   const txt = inMatch() ? String(Math.max(0, Math.ceil(clock))) : '24'; arena.hoops.forEach((h) => h.clock(txt));
   arena.board(inMatch() ? { top: `먼저 ${WIN}점`, a: teamName(0), as: sc[0], b: teamName(1), bs: sc[1] } : mode === 'practice' ? { top: '연습 경기장', a: '성공', as: prac.m, b: '연속', bs: prac.st } : { top: '현황 ARENA', big: '2 ON 2' });
 }
