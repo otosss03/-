@@ -18,3 +18,8 @@
 .box .keys { gap: 5px; bottom: 20px; left: 18px; padding: 10px 14px 10px 12px; border-radius: 6px; background: rgba(6, 7, 11, .66); } .box .keys kbd + kbd { margin-left: 0; } .box .keys li kbd { margin-right: 6px; } .seat .ghost { font-size: 15px; }
 @media (max-width: 700px) { #guide .k { width: auto; } #bars { left: 10px; right: 10px; gap: 8px; } }
 @media (prefers-reduced-motion: reduce) { #call.on { animation-timing-function: step-end; } }
+#call.big { font-size: 54px; } #combo { position: absolute; right: 9%; top: 38%; font: 46px/1 var(--disp); color: #ffd070; opacity: 0; transition: opacity .3s; text-shadow: 0 0 6px #000, 0 3px 10px #000; } #combo.on { opacity: 1; animation: pop .16s ease-out; }
+#cue { position: absolute; left: 0; right: 0; top: 60%; text-align: center; font: 32px/1 var(--disp); color: #ffb060; opacity: 0; text-shadow: 0 0 5px #000, 0 2px 9px #000; } #cue.on { opacity: 1; }
+#tut { position: absolute; left: 50%; top: 104px; transform: translateX(-50%); width: min(560px, 62vw); display: grid; grid-template-columns: auto 1fr auto; gap: 2px 14px; align-items: baseline; padding: 13px 20px; border-radius: 6px; background: rgba(6, 7, 11, .82); text-shadow: none; } #tut b { font: 28px/1.1 var(--disp); } #tut p { grid-column: 1 / -1; font-size: 17px; } #tut strong { font: 26px/1 var(--disp); color: #ffd070; } #tutN { color: var(--wood); font-weight: 700; } #hud:has(#tut:not([hidden])) #toast { top: 230px; }
+.card.jolt { animation: jolt .22s; } @keyframes jolt { 20% { transform: translate(-7px, 3px); } 50% { transform: translate(6px, -2px); } 80% { transform: translate(-3px, 1px); } }
+@media (prefers-reduced-motion: reduce) { .card.jolt, #combo.on { animation: none; } }

@@ -15,7 +15,7 @@
 <script>
 // 새 버전 확인: version.json이 이 페이지의 번호와 다르면 저장된 옛 파일을 버리고 스스로 다시 연다
 (() => {
-  const BUILD = '20261227131311', KEY = 'games.update';
+  const BUILD = '20261227134002', KEY = 'games.update';
   window.gameUpdate = async (apply = true) => {
     let b; try { b = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).build; } catch { return false; }
     if (!b || b === BUILD) return false; if (!apply) return true;
@@ -43,8 +43,8 @@ span { display: inline-block; font: 22px/1 "Black Han Sans", "Malgun Gothic", sa
 <body>
 <header><h1>현황 미니게임</h1></header>
 <main>
-  <a href="../basketball/?play"><img src="basketball.jpg?v=20261227131311" alt=""><div><h2>농구</h2><p>백보드 슛, 덩크, 블록. 혼자 연습하거나 친구들과 1대1, 2대2.</p><span>농구 하기</span></div></a>
-  <a class="box" href="../boxing/"><img src="boxing.jpg?v=20261227131311" alt=""><div><h2>복싱</h2><p>잽부터 위빙, 어퍼컷까지. AI와 붙거나 친구들과 1대1, 2대2.</p><span>복싱 하기</span></div></a>
+  <a href="../basketball/?play"><img src="basketball.jpg?v=20261227134002" alt=""><div><h2>농구</h2><p>백보드 슛, 덩크, 블록. 혼자 연습하거나 친구들과 1대1, 2대2.</p><span>농구 하기</span></div></a>
+  <a class="box" href="../boxing/"><img src="boxing.jpg?v=20261227134002" alt=""><div><h2>복싱</h2><p>잽부터 위빙, 어퍼컷까지. AI와 붙거나 친구들과 1대1, 2대2.</p><span>복싱 하기</span></div></a>
 </main>
 </body>
 </html>

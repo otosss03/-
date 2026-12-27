@@ -4,13 +4,13 @@ import { Boxer } from './boxer.js';
 import { buildRing } from './ring.js';
 import { initSound, play, setVolume } from './sound.js';
 import { Host, Guest, Finder, setGame } from '../basketball/net.js';
-setGame('hyeonhwang-boxing-', 1);
+setGame('hyeonhwang-boxing-', 2);
 const { MOVES, EVADE, BODY, LEVELS } = B;
 
 const $ = (id) => document.getElementById(id), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const store = { get(k, d) { try { return localStorage.getItem('hoops.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('hoops.' + k, v); } catch {} } };
 const ROUNDS = 3, ROUND = 60, BREAK = 6, query = new URLSearchParams(location.search), DEBUG = query.has('debug');
-const set = { vol: +store.get('vol', 0.7), full: store.get('boxfull', '0') === '1', first: store.get('first', '0') === '1' };
+const set = { sens: +store.get('sens', 1), cue: store.get('cue', '1') === '1', vol: +store.get('vol', 0.7), full: store.get('boxfull', '0') === '1', first: store.get('first', '0') === '1' };
 await Promise.race([document.fonts.load('40px "Black Han Sans"', '현황복싱 0123 AI').catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
 
 // ───── 화면 준비
@@ -36,7 +36,7 @@ function drawTag(i) { // 머리 위 이름과 작은 피바 (2대2)
 }
 
 // ───── 경기 상태. 자리 i: 짝수 = 레드, 홀수 = 블루. me = -1 이면 관전
-let mode = 'menu', me = 0, size = 2, names = ['나', '', '', ''], F = [0, 1, 2, 3].map(B.fighter), phase = 'fight', phaseT = 0, round = 1, clock = ROUND, winT = 0, overMsg = '', paused = true, time = 0, level = 'normal', bag = false, isHost = true, link = null, finder = null, lastResult = '', view = -1, manual = -1, shake = 0;
+let mode = 'menu', me = 0, size = 2, names = ['나', '', '', ''], F = [0, 1, 2, 3].map(B.fighter), phase = 'fight', phaseT = 0, round = 1, clock = ROUND, winT = 0, overMsg = '', paused = true, time = 0, level = 'normal', bag = false, isHost = true, link = null, finder = null, lastResult = '', view = -1, shake = 0, look = 0, tilt = 0, lock = false, stop = [0, 0, 0, 0], freeze = 0, kick = 0, slowmo = 0, tut = -1, tutN = 0;
 const inp = { mx: 0, mz: 0, guard: false, low: false, duck: false }, key = {}, tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3(), team = (i) => i % 2, TEAM = ['레드', '블루'];
 const inGame = () => mode === 'match' || mode === 'practice', on = (i) => i < size && !!names[i], seats = () => [0, 1, 2, 3].filter(on), auth = () => mode === 'practice' || isHost;
 const isBot = (i) => (mode === 'practice' ? i === 1 : String(room.seats[i]).startsWith('bot')), local = (i) => i === me || (auth() && isBot(i)), MAXKD = () => (size === 4 ? 2 : 3), needMash = (f) => 8 + f.kd * 9;
@@ -46,22 +46,30 @@ function place(full) { // 코너에서 시작
   for (const i of [0, 1, 2, 3]) {
     const s = team(i) ? 1 : -1, two = size === 4, o = F[i], f = B.fighter(i), p = !two ? [1.05, 1.05] : i < 2 ? [1.75, 0.7] : [0.7, 1.75]; f.x = s * p[0]; f.z = s * p[1]; f.yaw = Math.atan2(f.x, f.z);
     if (!full) { Object.assign(f, { hp: Math.min(100, o.hp + 15), max: Math.min(100, o.max + 15), kd: o.kd, dealt: o.dealt, spent: o.spent }); f.st = f.max; if (o.act === 'out') { f.act = 'out'; f.hp = 0; f.x = o.x; f.z = o.z; } } F[i] = f;
-  } manual = -1;
+  } if (me >= 0) look = F[me].yaw; tilt = 0;
 }
-function retarget(f) { const e = seats().filter((j) => team(j) !== team(f.i)), up = e.filter((j) => B.up(F[j])); if (f.i === me && manual >= 0 && up.includes(manual)) { f.tgt = manual; return; } const c = up.length ? up : e; let best = -1, bd = 1e9; for (const j of c) { const d = Math.hypot(F[j].x - f.x, F[j].z - f.z) - (j === f.tgt ? 0.5 : 0); if (d < bd) { bd = d; best = j; } } f.tgt = best; }
+function retarget(f) { // 가까운 상대를 노린다. 나는 보고 있는 쪽 상대를 우선한다
+  const e = seats().filter((j) => team(j) !== team(f.i)), up = e.filter((j) => B.up(F[j])), c = up.length ? up : e; let best = -1, bd = 1e9;
+  for (const j of c) { const x = F[j].x - f.x, z = F[j].z - f.z, d = Math.hypot(x, z) - (j === f.tgt ? 0.4 : 0) + (f.i === me ? Math.abs(B.wrap(Math.atan2(-x, -z) - look)) * 1.4 : 0); if (d < bd) { bd = d; best = j; } } f.tgt = best;
+}
 
 // ───── 입력
-const KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyV', 'KeyC', 'KeyZ', 'KeyX', 'KeyG', 'KeyT', 'KeyH', 'Space', 'Tab', 'ShiftLeft', 'ShiftRight'], PUNCH = { KeyQ: 'lhook', KeyE: 'rhook', KeyF: 'lupper', KeyR: 'rupper', KeyV: 'over' }, DIR = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] }, tap = {};
-const active = () => inGame() && !paused && me >= 0, throwP = (k) => { inp.punch = { k, body: !!(key.ShiftLeft || key.ShiftRight), until: 0.28 }; };
+const KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'KeyR', 'KeyF', 'KeyG', 'KeyT', 'KeyH', 'Space', 'Tab', 'ShiftLeft', 'ShiftRight'], DIR = { KeyW: [0, 1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] }, tap = {}; let spaceT = -9, slipS = 1;
+const active = () => inGame() && !paused && me >= 0, throwP = (k, body = false) => { inp.punch = { k, body, until: 0.32 }; };
+const hand = (l, r, first) => { const c = chain[chain.length - 1], h = time - chainT < 1 && MOVES[c] ? MOVES[c].h : -1; return h < 0 ? first : h ? l : r; }; // 방금 친 손의 반대 손으로 자동 선택
+function dodge(c) { inp.evade = key.KeyA ? 'weaveL' : key.KeyD ? 'weaveR' : key.KeyS ? 'sway' : key.KeyW ? ((slipS = -slipS) > 0 ? 'slipR' : 'slipL') : 'duck'; spaceT = time; }
 addEventListener('keydown', (e) => {
   if (!active()) return; if (KEYS.includes(e.code) || e.ctrlKey || e.altKey) e.preventDefault(); if (e.repeat) return; key[e.code] = true; const f = F[me], c = e.code;
-  if (c === 'Space' && f.act === 'down') { f.mash++; play('step'); if (f.mash >= needMash(f) && f.cn >= 2) { if (auth()) getUp(me); else link.send({ t: 'up' }); } return; }
-  if (PUNCH[c]) throwP(PUNCH[c]); if (c === 'KeyG') inp.clinch = true; if (c === 'KeyZ') inp.evade = 'slipL'; if (c === 'KeyX') inp.evade = 'slipR';
-  if (c === 'KeyC') inp.evade = key.KeyA ? 'weaveL' : key.KeyD ? 'weaveR' : key.KeyS ? 'sway' : 'duck';
-  if (key.KeyC && f.act === 'duck' && f.t < 0.2 && f.hold === 0 && (c === 'KeyA' || c === 'KeyD')) f.act = c === 'KeyA' ? 'weaveL' : 'weaveR'; // C를 먼저 눌러도 위빙
-  if (DIR[c]) { const n = performance.now(); if (n - (tap[c] || 0) < 240 && !key.KeyC) { inp.dash = [...DIR[c]]; tap[c] = 0; } else tap[c] = n; }
-  if (c === 'KeyT') { set.first = !set.first; store.set('first', set.first ? '1' : '0'); } if (c === 'KeyH') $('keys').hidden = !$('keys').hidden;
-  if (c === 'Tab') { const u = seats().filter((j) => team(j) !== team(me) && B.up(F[j])); if (u.length > 1) manual = u[(u.indexOf(f.tgt) + 1) % u.length]; }
+  if (c === 'Space') { if (f.act === 'down') { f.mash++; play('step'); if (f.mash >= needMash(f) && f.cn >= 2) { if (auth()) getUp(me); else link.send({ t: 'up' }); } } else dodge(); return; }
+  if (c === 'KeyQ') throwP(hand('lhook', 'rhook', 'lhook')); if (c === 'KeyE') throwP(hand('lupper', 'rupper', 'rupper')); if (c === 'KeyR') throwP('over'); if (c === 'KeyF') throwP(hand('lhook', 'rhook', 'lhook'), true); if (c === 'KeyG') inp.clinch = true;
+  if (DIR[c] && key.Space && f.act === 'duck' && time - spaceT < 0.22) f.act = c === 'KeyA' ? 'weaveL' : c === 'KeyD' ? 'weaveR' : c === 'KeyS' ? 'sway' : 'slipR'; // Space를 먼저 눌러도 방향대로 피한다
+  else if (DIR[c]) { const n = performance.now(); if (n - (tap[c] || 0) < 240 && !key.Space) { inp.dash = [...DIR[c]]; tap[c] = 0; } else tap[c] = n; }
+  if (c === 'KeyT') { set.first = !set.first; store.set('first', set.first ? '1' : '0'); camInit = true; } if (c === 'KeyH') $('keys').hidden = !$('keys').hidden;
+  if (c === 'Tab') { lock = !lock; call(lock ? '상대 고정 켜짐' : '상대 고정 꺼짐'); }
+});
+let quiet = 0; for (const n of ['pointerlockchange', 'fullscreenchange']) document.addEventListener(n, () => { quiet = performance.now() + 250; });
+addEventListener('mousemove', (e) => { // 시야는 마우스로만 움직인다. 좌우는 360도
+  if (!active() || performance.now() < quiet || (document.pointerLockElement !== $('view') && !DEBUG) || Math.abs(e.movementX) > 400) return; look = B.wrap(look - e.movementX * 0.0022 * set.sens); tilt = clamp(tilt - e.movementY * 0.0018 * set.sens, -0.5, 0.42);
 });
 addEventListener('keyup', (e) => { key[e.code] = false; if (active() && KEYS.includes(e.code)) e.preventDefault(); });
 const clear = () => { for (const k in key) key[k] = false; }; addEventListener('blur', clear);
@@ -81,16 +89,25 @@ const call = (t, cls = '') => { callT = flash('call', t, cls, 750, callT); }, se
 function label(k, body) { let t = body ? BODY[k] : (MOVES[k] || EVADE[k]).n; if (MOVES[k]) { chain = time - chainT < 0.95 ? [...chain, k].slice(-4) : [k]; chainT = time; for (let n = 0; n < chain.length - 1; n++) { const s = seqs[chain.slice(n).join()]; if (s) { t = `${t} · ${s}`; break; } } } moveT = flash('move', t, '', 1100, moveT); }
 function hitFx(d) { // 모든 화면에서 결과를 보여준다
   const { v, a, k, b, o, c } = d, V = F[v], A = F[a], m = MOVES[k]; if (!m || !V || !A) return; models[a].glove(m.h, tmp);
-  if (o === 'hit') { play(b ? 'body' : 'hit', d.d / 12); ring.spark(tmp, c ? 26 : 8 + d.d, c ? 0xffd070 : 0xffffff, c ? 3.6 : 2.4); if (d.d > 9) { play('cheer', 0.5); ring.cheer(0.45); } if (v === me || (a === me && d.d > 6)) shake = Math.max(shake, d.d / (v === me ? 16 : 30)); if (v === me) { const h = $('hurt'); h.style.opacity = Math.min(0.9, 0.25 + d.d / 16); setTimeout(() => (h.style.opacity = 0), 90); } if (a === me) call(c ? `카운터! ${d.d}` : `${d.d}`, c ? 'gold' : 'dmg'); else if (v === me && c) call('카운터 맞음', 'bad'); }
-  else if (o === 'guard') { play('guard'); ring.spark(tmp, 4, 0x9fb4ff, 1.4); if (a === me) call('막힘', 'dim'); }
-  else if (o === 'parry') { play('parry'); ring.spark(tmp, 10, 0x8fe0ff, 2); if (v === me) call('패링!', 'gold'); else if (a === me) call('패링당함', 'bad'); }
-  else if (o === 'dodge') { if (v === me) call(`${EVADE[d.by]?.n.split(' ')[0] || '회피'} 성공!`, 'gold'); else if (a === me) call('피했어요', 'dim'); }
+  if (o === 'hit') { // 타격감: 잠깐 멈춤, 섬광, 땀, 몸 번쩍임, 화면 밀림
+    const pw = clamp(d.d / 9, 0.25, 1.5), mine = a === me || v === me, [dx, dz] = B.fwd(A.yaw), sx = m.kind === 'h' ? (m.h ? -1 : 1) : 0, st = 0.045 + pw * 0.06 + (c ? 0.05 : 0);
+    if (!b) { models[v].headW(tmp2); tmp.lerp(tmp2, 0.45); tmp.x -= dx * 0.06; tmp.z -= dz * 0.06; } play(b ? 'body' : 'hit', pw * 0.85 + (c ? 0.25 : 0)); ring.flash(tmp, 0.34 + pw * 0.42 + (c ? 0.2 : 0), c ? 0xffd070 : 0xfff3dd); ring.spark(tmp, 10 + pw * 20, 0xdfefff, 1.5 + pw, dx * (1 + pw * 1.6) - dz * sx * 1.6, dz * (1 + pw * 1.6) + dx * sx * 1.6); if (c) ring.spark(tmp, 14, 0xffc040, 3.4);
+    models[v].flash = 0.55 + pw * 0.4; stop[a] = stop[v] = st; if (mode === 'practice') freeze = Math.max(freeze, st); if (mine) { shake = Math.max(shake, pw * (v === me ? 0.85 : 0.5)); kick = Math.max(kick, pw * (v === me ? 0.5 : 1)); } if (d.d > 6.5) { play('cheer', 0.35 + pw * 0.25); ring.cheer(0.3 + pw * 0.2); }
+    const cd = $('card' + v); if (cd) { cd.classList.remove('jolt'); void cd.offsetWidth; cd.classList.add('jolt'); }
+    if (v === me) { const h = $('hurt'); h.style.opacity = Math.min(0.9, 0.3 + pw * 0.45); setTimeout(() => (h.style.opacity = 0), 90); hits = 0; if (c) call('카운터 맞음', 'bad'); }
+    if (a === me) { hits = time - hitT < 1.5 ? hits + 1 : 1; hitT = time; call(c ? `카운터! ${d.d}` : `${d.d}`, c ? 'gold' : pw > 0.7 ? 'big' : 'dmg'); if (hits > 1) comboT = flash('combo', `${hits}연타`, '', 1200, comboT); }
+  }
+  else if (o === 'guard') { play('guard'); ring.spark(tmp, 6, 0x9fb4ff, 1.4); if (v === me || a === me) shake = Math.max(shake, 0.16); if (a === me) call('막힘', 'dim'); else if (v === me) call('막았다', 'dim'); }
+  else if (o === 'parry') { play('parry'); ring.flash(tmp, 0.4, 0x8fe0ff); ring.spark(tmp, 10, 0x8fe0ff, 2); if (v === me) call('패링!', 'gold'); else if (a === me) call('패링당함', 'bad'); }
+  else if (o === 'dodge') { play('dodge'); if (v === me) call(`${EVADE[d.by]?.n.split(' ')[0] || '회피'} 성공!`, 'gold'); else if (a === me) call('피했어요', 'dim'); }
+  if (tut >= 0) learn(d);
 }
+let hits = 0, hitT = -9, comboT;
 function send(d) { if (mode === 'match' && link) link.send(d); }
 function fx(k, ...a) { effect(k, ...a); if (mode === 'match' && isHost) send({ t: 'fx', k, a }); }
 function effect(k, ...a) {
   if (k === 'x') hitFx(a[0]);
-  if (k === 'kd') { const [i, out] = a, f = F[i]; f.act = out ? 'out' : 'down'; f.t = 0; f.mash = 0; f.cn = 0; f.hp = 0; f.guard = false; play('fall'); play('cheer', 1); ring.cheer(1); shake = 0.5; toast(out ? 'KO!' : '다운!', names[i]); if (!out && isBot(i)) f.riseT = 2.4 + f.kd * 1.3 + Math.random() * 3.2 + (level === 'easy' ? 1.5 : 0); }
+  if (k === 'kd') { const [i, out] = a, f = F[i]; f.act = out ? 'out' : 'down'; f.t = 0; f.mash = 0; f.cn = 0; f.hp = 0; f.guard = false; play('fall'); play('cheer', 1); ring.cheer(1); shake = 0.9; kick = 1.6; slowmo = mode === 'practice' ? 0.8 : 0; toast(out ? 'KO!' : '다운!', names[i]); if (!out && isBot(i)) f.riseT = 2.4 + f.kd * 1.3 + Math.random() * 3.2 + (level === 'easy' ? 1.5 : 0); }
   if (k === 'out') { F[a[0]].act = 'out'; play('bell', 3); toast('KO!', `${names[a[0]]} 못 일어났어요`); }
   if (k === 'up') { const f = F[a[0]]; Object.assign(f, { act: '', t: 0, hp: a[1], inv: 1.4, st: Math.max(f.st, 45) }); f.st = Math.min(f.st, f.max); toast('일어났다!', names[a[0]], 1.1); }
   if (k === 'cn') { play('count'); toast(String(a[1]), '', 0.8); F[a[0]].cn = a[1]; }
@@ -112,7 +129,7 @@ function clinch(i, j) { const a = F[i], v = F[j]; if (!v || phase !== 'fight' ||
 function checkOver() { for (const t of [0, 1]) { const s = seats().filter((i) => team(i) === t); if (!s.length || s.every((i) => F[i].act === 'out')) { finish(1 - t, s.length ? 'KO' : '상대가 나갔어요'); return true; } } return false; }
 function finish(w, why) { if (phase === 'over') return; const p = [0, 1].map((t) => Math.round(seats().filter((i) => team(i) === t).reduce((a, i) => a + F[i].dealt, 0))); lastResult = w < 0 ? '무승부' : `${teamName(w)} 승리 (${why})`; phaseT = 7; fx('over', w, `${why} · 점수 ${p[0]} : ${p[1]}`); }
 function referee(h) {
-  if (bag) { const f = F[1]; if (time - (f.bagT || 0) > 2.5) f.hp = Math.min(100, f.hp + 60 * h); return; }
+  if (bag) { for (const f of [F[0], F[1]]) if (time - (f.bagT || 0) > 2) f.hp = Math.min(100, f.hp + 60 * h); if (tut >= 0) { F[0].st = Math.max(F[0].st, 55); F[0].max = 100; } return; }
   if (phase === 'ready') { const o = Math.ceil(phaseT); phaseT -= h; if (phaseT <= 0) { phase = 'fight'; fx('go'); } else if (Math.ceil(phaseT) !== o) fx('ready', Math.ceil(phaseT), round); }
   else if (phase === 'fight') {
     let down = false; for (const i of seats()) { const f = F[i]; if (f.act !== 'down') continue; down = true; f.cnT = (f.cnT || 0) + h; const n = Math.floor(f.cnT / 0.9); if (n > (f.cn || 0)) { if (n >= 10) { f.cnT = 0; fx('out', i); if (checkOver()) return; } else fx('cn', i, n); } if (isBot(i) && f.act === 'down' && f.cnT > f.riseT) { if (f.riseT < 9) getUp(i); } }
@@ -122,14 +139,29 @@ function referee(h) {
 }
 function newRound() { place(false); clock = ROUND; phase = 'ready'; phaseT = 3; }
 
+// ───── 따라 배우기: 한 가지씩 해보면 다음으로 넘어간다
+const by = (k) => (d) => d.v === me && d.o === 'dodge' && String(d.by).startsWith(k), land = (...k) => (d) => d.a === me && d.o === 'hit' && !d.b && k.includes(d.k);
+const TUT = [
+  ['시야와 이동', '마우스로 주변을 둘러보고, W A S D로 상대에게 다가가세요.', 1, null, null], ['잽', '마우스 왼쪽 버튼을 눌러 빠르게 뻗으세요.', 3, land('jab')], ['스트레이트', '마우스 오른쪽 버튼으로 세게 뻗으세요.', 2, land('cross')], ['원투', '왼쪽, 오른쪽 버튼을 연달아 누르세요.', 2, (d) => land('cross')(d) && chain.slice(-2).join() === 'jab,cross'],
+  ['훅', 'Q를 눌러 옆에서 휘둘러 치세요. 왼손과 오른손은 알아서 바뀌어요.', 2, land('lhook', 'rhook')], ['어퍼컷', '가까이 붙어서 E를 눌러 턱을 올려 치세요.', 2, land('lupper', 'rupper')], ['오버핸드', 'R을 눌러 크게 넘겨 치세요. 느리지만 가장 세요.', 1, land('over')], ['바디', 'F를 눌러 배를 치세요. 상대가 빨리 지쳐요.', 2, (d) => d.a === me && d.o === 'hit' && d.b],
+  ['가드', 'Shift를 누르고 있으면 막아요. 상대 잽을 막아 보세요.', 2, (d) => d.v === me && (d.o === 'guard' || d.o === 'parry'), 'jab'], ['더킹', '상대 글러브가 빛나면 Space를 눌러 숙이세요.', 2, by('duck'), 'cross'], ['위빙', 'A나 D를 누른 채 Space를 눌러 옆으로 빠지세요.', 2, by('weave'), 'lhook'], ['스웨이백', '어퍼컷은 숙이면 더 크게 맞아요. S를 누른 채 Space로 젖히세요.', 2, by('sway'), 'rupper'],
+  ['카운터', '피한 바로 다음에 아무 펀치나 맞히세요. 훨씬 세게 들어가요.', 2, (d) => d.a === me && d.o === 'hit' && d.c, 'cross'],
+];
+function learn(d) { const t = TUT[tut]; if (t?.[3]?.(d)) tutStep(); }
+function tutStep() { if (++tutN < TUT[tut][2]) { tutUi(); return; } play('bell', 1); tut++; tutN = 0; if (tut >= TUT.length) { tut = -1; $('tut').hidden = true; toast('다 배웠어요!', '이제 AI 쉬움과 붙어 보세요', 3.5); return; } toast('좋아요!', '', 0.8); tutUi(); }
+function tutUi() { const t = TUT[tut]; $('tut').hidden = !t; if (!t) return; $('tutN').textContent = `${tut + 1}/${TUT.length}`; $('tutT').textContent = t[0]; $('tutD').textContent = t[1]; $('tutC').textContent = t[2] > 1 ? `${tutN}/${t[2]}` : ''; }
+const foe = { mx: 0, mz: 0, wait: 2 }; function teacher(h) { // 배울 기술에 맞춰 천천히 쳐주는 상대
+  const t = TUT[tut], f = F[1], d = Math.hypot(F[0].x - f.x, F[0].z - f.z); if (tut === 0 && d < 1.35) tutStep(); f.slow = 0.55; f.bot = 0.35; f.st = 100; f.max = 100; foe.mz = t?.[4] ? (d > 1.12 ? 1 : d < 0.85 ? -1 : 0) : 0; if (!t?.[4]) { foe.wait = 1.8; return foe; } if ((foe.wait -= h) < 0 && d < 1.45 && !F[0].act) { foe.wait = 2.6; foe.punch = { k: t[4], until: 0.3 }; } return foe;
+}
+
 // ───── 한 단계 진행 (1/120초)
 const BLANK = { mx: 0, mz: 0 };
 function tick(h) {
-  time += h; const act = active() && phase === 'fight'; inp.mx = act ? (key.KeyD ? 1 : 0) - (key.KeyA ? 1 : 0) : 0; inp.mz = act ? (key.KeyW ? 1 : 0) - (key.KeyS ? 1 : 0) : 0; inp.low = !!(key.ShiftLeft || key.ShiftRight); inp.guard = act && !!key.Space; inp.duck = act && !!key.KeyC; if (!act) { inp.punch = null; inp.evade = null; inp.dash = null; inp.clinch = false; }
-  const S = seats();
+  time += h; const act = active() && phase === 'fight'; inp.mx = act ? (key.KeyD ? 1 : 0) - (key.KeyA ? 1 : 0) : 0; inp.mz = act ? (key.KeyW ? 1 : 0) - (key.KeyS ? 1 : 0) : 0; inp.guard = act && !!(key.ShiftLeft || key.ShiftRight); inp.duck = act && !!key.Space; inp.look = look; if (!act) { inp.punch = null; inp.evade = null; inp.dash = null; inp.clinch = false; }
+  const S = seats(); if (lock && me >= 0 && F[F[me].tgt]) { const f = F[me], t = F[f.tgt]; look = B.wrap(look + B.wrap(Math.atan2(f.x - t.x, f.z - t.z) - look) * (1 - Math.exp(-7 * h))); }
   for (const i of S) {
     const f = F[i]; retarget(f); if (!local(i)) { remote(f, h); continue; }
-    const I = i === me && !window.__auto ? inp : phase !== 'fight' || bag ? BLANK : B.think(f, F, h, i === me ? window.__auto : mode === 'practice' ? level : room.botLv?.[i] || 'normal');
+    const I = i === me && !window.__auto ? inp : bag && tut >= 0 ? teacher(h) : phase !== 'fight' || bag ? BLANK : B.think(f, F, h, i === me ? window.__auto : mode === 'practice' ? level : room.botLv?.[i] || 'normal');
     for (const e of B.step(f, I, h, S.map((j) => F[j]).reduce((o, x) => ((o[x.i] = x), o), []))) {
       if (e.e === 'punch') { f.t0 = time; play('swing', MOVES[e.k].dmg / 13); send({ t: 'p', i, k: e.k, b: e.b ? 1 : 0, g: e.g, s: Math.round(e.s * 100) / 100, c: e.c ? 1 : 0, w: Math.round(e.w * 100) / 100 }); if (i === me) label(e.k, e.b); }
       if (e.e === 'evade' && i === me) label(e.k); if (e.e === 'step') play('step'); if (e.e === 'clinch') { if (auth()) clinch(i, e.g); else send({ t: 'cl', g: e.g }); } if (e.e === 'break') { const [x, z] = B.fwd(f.yaw); f.vx = -x * 3.2; f.vz = -z * 3.2; }
@@ -155,7 +187,7 @@ function unpack(i, a) {
   if (MOVES[x]) return; if (MOVES[f.act] && !f.hit && x !== 'hurt' && x !== 'stun' && x !== 'clinch') return; // 아직 닿지 않은 펀치는 끝까지 보여준다
   if (x === '' || EVADE[x] || x === 'step' || x === 'hurt' || x === 'stun' || x === 'clinch') { if (x !== f.act || x === 'duck') { if (x === '' && MOVES[f.act] && f.t < MOVES[f.act].end) return; f.act = x; f.t = a[6] + (x === 'duck' ? 0 : lagOf(i)); f.sp = +a[12] || 1; f.dir = a[13]; f.dur = +a[14] || 0.2; f.hb = !!a[15]; } }
 }
-function netPunch(i, d) { const f = F[i], m = MOVES[d.k]; if (!m || !B.up(f)) return; Object.assign(f, { act: d.k, body: !!d.b, tgt: clamp(d.g | 0, 0, 3), sp: clamp(+d.s || 1, 0.4, 1.2), cnt: !!d.c, pow: clamp(+d.w || 1, 0.3, 1.1), hit: false, guard: false, t0: time }); f.t = Math.min(m.wind * 0.45, lagOf(i) * f.sp); play('swing', m.dmg / 13); }
+function netPunch(i, d) { const f = F[i], m = MOVES[d.k]; if (!m || !B.up(f)) return; Object.assign(f, { act: d.k, body: !!d.b, tgt: clamp(d.g | 0, -1, 3), sp: clamp(+d.s || 1, 0.4, 1.2), cnt: !!d.c, pow: clamp(+d.w || 1, 0.3, 1.1), hit: false, guard: false, t0: time }); f.t = Math.min(m.wind * 0.45, lagOf(i) * f.sp); play('swing', m.dmg / 13); }
 let sendN = 0; function sendState() {
   if (mode !== 'match' || !link) return; sendN++; if (!isHost) { if (me >= 0) link.send({ t: 's', p: pack(F[me]) }); return; }
   link.send({ t: 'w', f: [0, 1, 2, 3].map((i) => (on(i) ? pack(F[i]) : 0)), hp: F.map((f) => Math.round(f.hp * 10) / 10), kd: F.map((f) => f.kd), ph: phase, r: round, c: r3(clock) }, sendN % 2 ? (m) => seatOf(m.id) < 0 : null);
@@ -233,43 +265,55 @@ function ui() {
 function bars() { // 위쪽 피바: 내 편이 항상 왼쪽
   const mine = me >= 0 ? team(me) : 0; for (const [side, t] of [['L', mine], ['R', 1 - mine]]) { const box = $('side' + side); box.replaceChildren(); for (const i of [t, t + 2]) { if (!on(i)) continue; const c = el('div', `card c${t}`); c.id = 'card' + i; const top = el('div', 'nm'); top.append(el('b', '', names[i] + (i === me && mode === 'match' ? ' (나)' : '')), el('span', 'kd')); const hp = el('div', 'hp'), st = el('div', 'st'); hp.append(el('i', 'lag'), el('i', 'cur')); st.append(el('i', 'cap'), el('i', 'cur')); c.append(top, hp, st); box.append(c); } }
 }
-function begin(m) { mode = m; view = -1; chain = []; for (const k of ['move', 'keys', 'tip']) $(k).hidden = me < 0; $('specbar').hidden = me >= 0; $('keyTab').hidden = size !== 4; bars(); bodies(); models.forEach((x) => { x.fall = 0; x.leg.forEach((g) => (g.w = null)); }); camInit = true; ui(); }
-function startSolo(l) { leave(); bag = l === 'bag'; if (!bag) level = l; me = 0; isHost = true; size = 2; names = ['나', bag ? '샌드백' : `AI ${LEVELS[l].n}`, '', '']; round = 1; clock = ROUND; place(true); phase = bag ? 'fight' : 'ready'; phaseT = 3.2; begin('practice'); grab(); }
-function startMatch() { bag = false; round = 1; clock = ROUND; place(true); begin('match'); phase = 'ready'; phaseT = 4; ui(); if (me >= 0 && paused && !DEBUG) try { $('view').requestPointerLock()?.catch?.(() => {}); } catch {} if (DEBUG) { paused = false; ui(); } }
+function begin(m) { mode = m; view = -1; chain = []; for (const k of ['move', 'keys', 'tip']) $(k).hidden = me < 0; $('specbar').hidden = me >= 0; tutUi(); stop.fill(0); freeze = kick = slowmo = 0; bars(); bodies(); models.forEach((x) => { x.fall = 0; x.leg.forEach((g) => (g.w = null)); }); camInit = true; ui(); }
+function startSolo(l) { leave(); bag = l === 'bag' || l === 'learn'; tut = l === 'learn' ? 0 : -1; tutN = 0; foe.wait = 2; if (!bag) level = l; me = 0; isHost = true; size = 2; names = ['나', l === 'learn' ? '코치' : bag ? '샌드백' : `AI ${LEVELS[l].n}`, '', '']; round = 1; clock = ROUND; place(true); phase = bag ? 'fight' : 'ready'; phaseT = 3.2; begin('practice'); grab(); }
+function startMatch() { bag = false; tut = -1; round = 1; clock = ROUND; place(true); begin('match'); phase = 'ready'; phaseT = 4; ui(); if (me >= 0 && paused && !DEBUG) try { $('view').requestPointerLock()?.catch?.(() => {}); } catch {} if (DEBUG) { paused = false; ui(); } }
 function idle() { size = size || 2; F = [0, 1, 2, 3].map(B.fighter); Object.assign(F[0], { x: -0.55, z: 0.1, yaw: -Math.PI / 2, tgt: 1 }); Object.assign(F[1], { x: 0.55, z: -0.1, yaw: Math.PI / 2, tgt: 0 }); models.forEach((x) => { x.fall = 0; x.leg.forEach((g) => (g.w = null)); }); bodies(); }
-function leave(msg) { link?.close(); link = null; finder?.close(); finder = null; mode = 'menu'; phase = 'fight'; paused = true; bag = false; if (document.pointerLockElement) document.exitPointerLock(); me = 0; size = 2; names = ['나', '', '', '']; idle(); show('menu'); $('notice').textContent = msg || ''; $('notice').hidden = !msg; if (msg === undefined) setTimeout(() => autoUpdate(), 300); }
+function leave(msg) { link?.close(); link = null; finder?.close(); finder = null; mode = 'menu'; phase = 'fight'; paused = true; bag = false; tut = -1; if (document.pointerLockElement) document.exitPointerLock(); me = 0; size = 2; names = ['나', '', '', '']; idle(); show('menu'); $('notice').textContent = msg || ''; $('notice').hidden = !msg; if (msg === undefined) setTimeout(() => autoUpdate(), 300); }
 const ERR = { 'peer-unavailable': '방을 찾을 수 없어요. 방장이 방을 열어 둔 상태인지 확인해 주세요.', timeout: '연결이 안 됐어요. 회사나 학교 와이파이라면 휴대폰 핫스팟으로 바꿔 보세요.', load: '접속 기능을 불러오지 못했어요. 새로고침해 주세요.', 'browser-incompatible': '이 브라우저는 멀티를 지원하지 않아요. 크롬으로 열어 주세요.', slots: '공개 방 8개가 모두 찼어요. "비공개"를 켜고 만들면 링크로 할 수 있어요.', net: '접속 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.' };
 $('name').value = store.get('name', ''); $('name').addEventListener('input', () => store.set('name', $('name').value.trim().slice(0, 10)));
-$('goSolo').onclick = () => { mode = 'menu'; show('solo'); }; $('goGuide').onclick = () => show('guide'); $('goLobby').onclick = openLobby; $('makeRoom').onclick = () => makeRoom(!$('private').checked); $('refresh').onclick = () => finder?.scan(); for (const l of ['bag', 'easy', 'normal', 'hard']) $('solo-' + l).onclick = () => startSolo(l);
+$('goSolo').onclick = () => { mode = 'menu'; show('solo'); }; $('goGuide').onclick = () => show('guide'); $('goLobby').onclick = openLobby; $('makeRoom').onclick = () => makeRoom(!$('private').checked); $('refresh').onclick = () => finder?.scan(); for (const l of ['learn', 'bag', 'easy', 'normal', 'hard']) $('solo-' + l).onclick = () => startSolo(l);
 $('copy').onclick = async () => { const i = $('invite'); try { await navigator.clipboard.writeText(i.value); } catch { i.select(); document.execCommand('copy'); } $('copy').textContent = '복사됨'; setTimeout(() => ($('copy').textContent = '링크 복사'), 1500); };
 $('startMatch').onclick = hostStart; $('toSpec').onclick = () => (isHost ? sit('me', -1) : link.send({ t: 'sit', s: -1 })); $('size2').onclick = () => setSize(2); $('size4').onclick = () => setSize(4); $('again').onclick = () => startSolo(level);
 const invited = (query.get('room') || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8); if (invited) { $('goJoin').hidden = false; $('goSolo').classList.remove('primary'); $('goLobby').classList.remove('primary'); $('goJoin').onclick = () => joinRoom(invited); }
 for (const id of ['waitBack', 'pauseQuit', 'overQuit', 'roomQuit', 'lobbyBack', 'specQuit', 'soloBack', 'guideBack']) $(id).onclick = () => leave(); $('pause').onclick = (e) => { if (e.target.id !== 'pauseQuit') grab(); };
 const nextView = () => { const s = [-1, ...seats()]; view = s[(s.indexOf(view) + 1) % s.length]; camInit = true; }; $('specNext').onclick = nextView;
-$('vol').value = set.vol; $('vol').oninput = () => { set.vol = +$('vol').value; store.set('vol', set.vol); setVolume(set.vol); }; for (const [id, k, s] of [['full', 'full', 'boxfull'], ['first', 'first', 'first']]) { $(id).checked = set[k]; $(id).onchange = () => { set[k] = $(id).checked; store.set(s, set[k] ? '1' : '0'); }; }
+$('sens').value = set.sens; $('sens').oninput = () => { set.sens = +$('sens').value; store.set('sens', set.sens); }; $('vol').value = set.vol; $('vol').oninput = () => { set.vol = +$('vol').value; store.set('vol', set.vol); setVolume(set.vol); }; for (const [id, k, s] of [['full', 'full', 'boxfull'], ['first', 'first', 'first'], ['cueOn', 'cue', 'cue']]) { $(id).checked = set[k]; $(id).onchange = () => { set[k] = $(id).checked; store.set(s, set[k] ? '1' : '0'); }; }
 if (matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) { $('notice').textContent = '키보드와 마우스가 있는 컴퓨터에서 할 수 있어요.'; $('notice').hidden = false; }
 
 // ───── 그리기
-const camP = new THREE.Vector3(), camL = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(); let camInit = true, orbit = 0; const T = (id, v) => { const e = $(id); if (e.textContent !== String(v)) e.textContent = v; };
+const base = new THREE.Vector3(0, 1, 0); let viewYaw = 0; const camP = new THREE.Vector3(), camL = new THREE.Vector3(), wantP = new THREE.Vector3(), wantL = new THREE.Vector3(); let camInit = true, orbit = 0; const T = (id, v) => { const e = $(id); if (e.textContent !== String(v)) e.textContent = v; };
 function hud() {
   if (!inGame()) return; for (const i of seats()) { const c = $('card' + i), f = F[i]; if (!c) continue; c.style.setProperty('--hp', clamp(f.hp / 100, 0, 1)); c.style.setProperty('--st', f.st / 100); c.style.setProperty('--max', f.max / 100); c.classList.toggle('low', f.st < 20); c.classList.toggle('gone', f.act === 'out'); const k = c.querySelector('.kd'), t = f.kd ? `다운 ${f.kd}` : ''; if (k.textContent !== t) k.textContent = t; }
   T('rd', bag ? '연습' : `${round}라운드`); T('clk', bag ? '∞' : `${Math.floor(Math.ceil(clock) / 60)}:${String(Math.ceil(clock) % 60).padStart(2, '0')}`);
   if (me < 0) { T('specWho', view < 0 ? '중계 화면' : `${names[view]} 시점`); $('mash').hidden = true; return; }
   const f = F[me], dn = f.act === 'down'; $('mash').hidden = !dn; if (dn) $('mash').style.setProperty('--m', Math.min(1, f.mash / needMash(f)));
+  // 나를 노리는 펀치가 오면 뭘 누를지 알려준다
+  const th = B.up(f) && foes().find((o) => threat(o)); const q = $('cue'); if (th && set.cue) { const u = MOVES[th.act].kind === 'u', bd = th.body; T('cue', bd ? 'Shift 막기' : u ? 'S + Space 젖히기' : 'Space 피하기'); q.classList.add('on'); } else q.classList.remove('on');
   T('tip', dn ? 'Space를 빠르게 연타해서 일어나세요!' : f.act === 'out' ? '쓰러졌어요. 동료를 응원하세요' : f.st < 12 ? '지쳤어요. 물러나서 숨을 고르거나 G로 클린치하세요' : f.ct > 0 ? '지금 반격하면 카운터!' : '');
 }
+const foes = () => (me < 0 ? [] : seats().filter((j) => team(j) !== team(me)).map((j) => F[j])), threat = (o) => MOVES[o.act] && !o.hit && o.tgt === me && Math.hypot(o.x - F[me].x, o.z - F[me].z) < MOVES[o.act].reach + 0.5;
 function camera(dt, S) {
   if (!inGame()) { const a = performance.now() / 9000; cam.position.set(Math.sin(a) * 3.1, 1.95, Math.cos(a) * 3.1); cam.lookAt(0, 1.15, 0); return; }
-  const w = me >= 0 && !(size === 4 && F[me].act === 'out') ? me : view; if (cam.fov !== (w === me && set.first ? 74 : 58)) { cam.fov = w === me && set.first ? 74 : 58; cam.updateProjectionMatrix(); }
-  if (w >= 0) { const f = F[w], t = F[f.tgt] || f, m = models[w], first = w === me && set.first && B.up(f); if (first) { m.headW(tmp); const [fx, fz] = B.fwd(f.yaw); wantP.set(tmp.x - fx * 0.13, tmp.y + 0.1, tmp.z - fz * 0.13); wantL.set(t.x, 1.42, t.z); }
-    else { const dx = t.x - f.x, dz = t.z - f.z, l = Math.hypot(dx, dz) || 1, ux = dx / l, uz = dz / l; wantP.set(f.x - ux * 1.55 - uz * 1.22, 1.86, f.z - uz * 1.55 + ux * 1.22); wantL.set(f.x + dx * 0.66, B.up(f) ? 1.2 : 0.7, f.z + dz * 0.66); } const k = camInit ? 1 : 1 - Math.exp(-(first ? 26 : 8) * dt), k2 = camInit ? 1 : 1 - Math.exp(-(first ? 16 : 9) * dt); camP.lerp(wantP, k); camL.lerp(wantL, k2); }
+  kick *= Math.exp(-9 * dt); const w = me >= 0 && !(size === 4 && F[me].act === 'out') ? me : view, first = w === me && w >= 0 && set.first && B.up(F[w]), fov = (first ? 78 : 60) - kick * 5; if (Math.abs(cam.fov - fov) > 0.02) { cam.fov = fov; cam.updateProjectionMatrix(); }
+  if (w >= 0) { // 선수 뒤 오른쪽 어깨 너머. 방향은 마우스(look)만 따르고, 위치만 부드럽게 따라간다
+    const f = F[w], ly = w === me ? look : f.yaw, lt = w === me ? tilt : 0; viewYaw = w === me || camInit ? ly : B.wrap(viewYaw + B.wrap(ly - viewYaw) * (1 - Math.exp(-6 * dt))); const [fx, fz] = B.fwd(viewYaw), rx = -fz, rz = fx, k = camInit ? 1 : 1 - Math.exp(-(first ? 30 : 12) * dt); base.x += (f.x - base.x) * k; base.z += (f.z - base.z) * k; base.y += ((B.up(f) ? 1 : 0.62) - base.y) * k;
+    if (first) { models[w].headW(tmp); camP.set(tmp.x - fx * 0.12, tmp.y + 0.09, tmp.z - fz * 0.12); camL.set(camP.x + fx, camP.y - 0.1 + Math.tan(lt), camP.z + fz); }
+    else { camP.set(base.x - fx * 1.28 + rx * 1.2, Math.max(0.35, 1.9 * base.y - lt * 1.5), base.z - fz * 1.28 + rz * 1.2); camL.set(base.x + fx * 1.7 + rx * 0.02, 1.22 * base.y + lt * 1.4, base.z + fz * 1.7 + rz * 0.02); }
+  }
   else { let cx = 0, cz = 0; for (const i of S) { cx += F[i].x / S.length; cz += F[i].z / S.length; } const a = F[S[0]], b = F[S[1] ?? S[0]], base = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI / 2; orbit += B.wrap(base - orbit) * (camInit ? 1 : 1 - Math.exp(-0.9 * dt)); const r = size === 4 ? 5.2 : 4.1; wantP.set(cx * 0.5 + Math.sin(orbit) * r, 2.35, cz * 0.5 + Math.cos(orbit) * r); wantL.set(cx, 1.0, cz); camP.lerp(wantP, camInit ? 1 : 1 - Math.exp(-3 * dt)); camL.lerp(wantL, camInit ? 1 : 1 - Math.exp(-5 * dt)); }
   camInit = false; cam.position.copy(camP); shake *= Math.exp(-7 * dt); cam.position.x += (Math.random() - 0.5) * shake * 0.12; cam.position.y += (Math.random() - 0.5) * shake * 0.12; cam.lookAt(camL);
 }
-function pose(dt) { models.forEach((m, i) => { if (!m.root.visible) return; const f = F[i], t = F[f.tgt]; m.update(f, dt, { td: t ? Math.hypot(t.x - f.x, t.z - f.z) : 1.1, win: phase === 'over' && inGame() && winT === team(i) && B.up(f), first: i === me && set.first && inGame() && B.up(f) }); if (m.strike && inGame()) play('step'); }); }
+function pose(dt) { // 맞는 순간엔 때린 선수와 맞은 선수의 동작을 잠깐 멈춘다
+  models.forEach((m, i) => {
+    if (!m.root.visible) return; const f = F[i], t = F[f.tgt], mv = MOVES[f.act]; m.glow(dt, mv ? mv.h : 0, !!mv && inGame() && set.cue && me >= 0 && f.i !== me && threat(f)); if (stop[i] > 0) { stop[i] -= dt; return; }
+    m.update(f, dt, { td: t ? Math.hypot(t.x - f.x, t.z - f.z) : 1.1, win: phase === 'over' && inGame() && winT === team(i) && B.up(f), first: i === me && set.first && inGame() && B.up(f) }); if (m.strike && inGame()) play('step');
+    if (mv && inGame() && f.t > mv.wind * 0.5 && f.t < mv.wind * 1.15) { m.glove(mv.h, tmp2); ring.trail(tmp2, team(i) ? 0x5f8cff : 0xff7058); }
+  });
+}
 function draw(dt) { const S = seats(); pose(dt); tags.forEach((t, i) => { if (!t.visible) return; drawTag(i); models[i].headW(tmp2); t.position.set(tmp2.x, tmp2.y + 0.3, tmp2.z); }); camera(dt, S); ring.update(dt, performance.now() / 1000); hud(); renderer.render(scene, cam); }
 let prev = performance.now(), acc = 0, slow = 0, ratio = renderer.getPixelRatio(); function adapt(ms) { slow = clamp(slow + (ms > 24 ? 1 : -1.5), 0, 90); if (slow >= 90 && ratio > 0.7 && !document.hidden) { slow = 0; ratio *= 0.82; renderer.setPixelRatio(ratio); fit(); } }
-function sim(dt) { acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; if (inGame() && (mode === 'match' || !paused || phase === 'over')) tick(1 / 120); } }
+function sim(dt) { if (freeze > 0) { freeze -= dt; return; } if (slowmo > 0) { slowmo -= dt; dt *= 0.3; } acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; if (inGame() && (mode === 'match' || !paused || phase === 'over')) tick(1 / 120); } }
 function frame(now) { adapt(now - prev); const dt = clamp((now - prev) / 1000, 0, 0.06); prev = now; sim(dt); draw(dt); if (!window.__stop) requestAnimationFrame(frame); }
 try { const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' }))); wk.onmessage = () => { if (!document.hidden || mode !== 'match' || window.__stop) return; const n = performance.now(), dt = clamp((n - prev) / 1000, 0, 0.1); prev = n; sim(dt); sendState(); }; } catch {}
 // 업데이트: 경기나 대기실에서는 건드리지 않고 메뉴에서만 바꾼다
@@ -277,5 +321,5 @@ const back = { set(v) { try { sessionStorage.setItem('box.back', v); } catch {} 
 async function autoUpdate() { if (!['menu', 'lobby'].includes(mode) || link || !$('wait').hidden || !$('guide').hidden || document.activeElement === $('name') || performance.now() - updAt < 4000) return; updAt = performance.now(); if (await window.gameUpdate?.(false) && ['menu', 'lobby'].includes(mode) && !link) { if (mode === 'lobby') back.set('lobby'); window.gameUpdate(); } }
 setInterval(autoUpdate, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) autoUpdate(); });
 idle(); show('menu'); $('loading').remove(); { const v = back.take(); if (v === 'lobby') openLobby(); else if (v) joinRoom(v); }
-if (DEBUG) window.H = { get s() { return { mode, me, F, phase, round, clock, names, size, room, winT, view }; }, key, inp, set, B, models, cam, scene, renderer, throwP, startSolo, nextView, set clock(v) { clock = v; }, set phase(v) { phase = v; }, step(sec) { for (let i = 0; i < Math.round(sec * 60); i++) { sim(1 / 60); pose(1 / 60); } }, draw: (dt = 1 / 60) => draw(dt) };
+if (DEBUG) window.H = { get s() { return { mode, me, F, phase, round, clock, names, size, room, winT, view }; }, key, inp, set, B, models, cam, scene, renderer, throwP, startSolo, nextView, get look() { return look; }, set look(v) { look = v; }, get tut() { return tut; }, set clock(v) { clock = v; }, set phase(v) { phase = v; }, step(sec) { for (let i = 0; i < Math.round(sec * 60); i++) { sim(1 / 60); pose(1 / 60); } }, draw: (dt = 1 / 60) => draw(dt) };
 requestAnimationFrame(frame);

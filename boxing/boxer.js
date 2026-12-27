@@ -21,7 +21,7 @@ export class Boxer {
   constructor({ skin, hair, main, trim, glove }) {
     const R = (this.root = new THREE.Group()), B = (this.pose = new THREE.Group()); R.add(B);
     const S = (color, roughness = 0.6, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, ...o });
-    const sk = S(skin, 0.42), tk = S(main, 0.5), tr = S(trim, 0.55), hr = S(hair, 0.95), gl = S(glove, 0.28), wh = S(0xf4f1ea, 0.6), dk = S(0x15130f, 0.4), dksk = S(new THREE.Color(skin).multiplyScalar(0.7).getHex(), 0.6);
+    const sk = S(skin, 0.42), tk = S(main, 0.5), tr = S(trim, 0.55), hr = S(hair, 0.95), wh = S(0xf4f1ea, 0.6), dk = S(0x15130f, 0.4), dksk = S(new THREE.Color(skin).multiplyScalar(0.7).getHex(), 0.6);
     const add = (m, p = B) => (p.add(m), m), sph = (r, mat, p, x = 0, y = 0, z = 0, sx = 1, sy = 1, sz = 1) => { const m = add(new THREE.Mesh(new THREE.SphereGeometry(r, 20, 14), mat), p); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; return m; };
     // 상체 (맨몸)
     const T = (this.torso = add(new THREE.Group())); add(limb([[-0.6, 0.07], [-0.575, 0.12], [-0.53, 0.182], [-0.44, 0.2], [-0.34, 0.188], [-0.2, 0.155], [-0.06, 0.152], [0.04, 0.16]], sk, 1, 0.64), T); add(limb([[-0.7, 0.062], [-0.62, 0.066], [-0.56, 0.095], [-0.53, 0.11]], sk, 1, 0.95), T);
@@ -39,18 +39,20 @@ export class Boxer {
     this.arm = []; this.leg = [];
     for (const s of [-1, 1]) {
       const ua = add(limb([[-0.03, 0.01], [-0.01, 0.055], [0.06, 0.069], [0.15, 0.064], [0.25, 0.046], [0.31, 0.044], [0.34, 0.02]], sk)), fa = add(limb([[-0.03, 0.02], [0, 0.044], [0.07, 0.053], [0.18, 0.04], [0.26, 0.034], [0.28, 0.02]], sk)), g = add(new THREE.Group());
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.046, 0.085, 18), tr); cuff.position.y = 0.01; cuff.castShadow = true; g.add(cuff); sph(0.078, gl, g, 0, -0.1, -0.005, 0.95, 1.12, 0.98); sph(0.062, gl, g, 0, -0.145, 0.018, 1.1, 0.8, 0.9); sph(0.034, gl, g, -s * 0.062, -0.085, 0.022, 0.85, 1.55, 0.95);
-      this.arm.push({ s, ua, fa, g, w: V(s * 0.14, 1.45, -0.25), t: V(0, 1.6, -0.3), sh: V(), el: V(), wr: V(), pole: V(s * 0.4, -1, 0.2) });
+      const gl = S(glove, 0.28); gl.emissive.set(0xff7a1a); gl.emissiveIntensity = 0; const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.046, 0.085, 18), tr); cuff.position.y = 0.01; cuff.castShadow = true; g.add(cuff); sph(0.078, gl, g, 0, -0.1, -0.005, 0.95, 1.12, 0.98); sph(0.062, gl, g, 0, -0.145, 0.018, 1.1, 0.8, 0.9); sph(0.034, gl, g, -s * 0.062, -0.085, 0.022, 0.85, 1.55, 0.95);
+      this.arm.push({ s, ua, fa, g, gl, w: V(s * 0.14, 1.45, -0.25), t: V(0, 1.6, -0.3), sh: V(), el: V(), wr: V(), pole: V(s * 0.4, -1, 0.2) });
       const th = add(limb([[-0.05, 0.03], [0, 0.088], [0.12, 0.09], [0.3, 0.07], [0.42, 0.057], [0.48, 0.03]], sk)), st = limb([[-0.07, 0.05], [0, 0.112], [0.12, 0.12], [0.25, 0.121], [0.31, 0.12]], tk, 1, 1.02); st.material = tk.clone(); st.material.side = THREE.DoubleSide; th.add(st);
       const hem = new THREE.Mesh(new THREE.CylinderGeometry(0.1255, 0.1255, 0.022, 24, 1, true), tr); hem.position.y = -0.297; th.add(hem); const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.3, 0.035), tr); stripe.position.set(s * 0.116, -0.15, 0); th.add(stripe);
       const sn = add(limb([[-0.04, 0.03], [0, 0.057], [0.1, 0.066], [0.24, 0.046], [0.36, 0.036], [0.435, 0.038]], sk)); sn.add(limb([[0.19, 0.056], [0.2, 0.059], [0.32, 0.047], [0.43, 0.047]], tk)); const lace = new THREE.Mesh(new THREE.CylinderGeometry(0.061, 0.061, 0.018, 18), tr); lace.position.y = -0.2; sn.add(lace);
       const ft = add(new THREE.Group()); for (const [r, l, mat, y, sy] of [[0.05, 0.18, wh, -0.071, 0.32], [0.047, 0.165, tk, -0.044, 0.76]]) { const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 6, 16), mat); m.rotation.x = Math.PI / 2; m.scale.set(0.95, 1, sy); m.position.set(0, y, -0.052); m.castShadow = true; ft.add(m); }
       this.leg.push({ s, th, sn, ft, hip: V(), kn: V(), an: V(), w: null, from: V(), to: V(), u: 1, yaw: 0, l: V() });
     }
-    this.v = { py: 0.93, lean: 0.12, leanX: 0, tw: BASE, sx: 0, sz: 0, hy: 0, hp: 0, hr: 0 }; this.time = Math.random() * 9; this.fall = 0; this.walk = 0; this.strike = false;
+    this.v = { py: 0.93, lean: 0.12, leanX: 0, tw: BASE, sx: 0, sz: 0, hy: 0, hp: 0, hr: 0 }; this.time = Math.random() * 9; this.fall = 0; this.strike = false; this.sk = sk; sk.emissive.set(0xff5a3c); sk.emissiveIntensity = 0; this.flash = 0;
   }
 
   // f: 규칙 상태, o: { td: 상대까지 거리, win, first: 1인칭이면 머리 숨김 }
+  // 닿기 직전인 글러브를 빛나게, 맞은 몸을 번쩍이게
+  glow(dt, hand, on) { this.flash = Math.max(0, this.flash - dt * 7); this.sk.emissiveIntensity = this.flash * 0.75; this.arm.forEach((a, i) => { const w = on && i === hand ? 1.1 : 0; a.gl.emissiveIntensity += (w - a.gl.emissiveIntensity) * (1 - Math.exp(-22 * dt)); }); }
   update(f, dt, o = {}) {
     dt = Math.max(0, dt); this.time += dt; const tm = this.time, k = (r) => 1 - Math.exp(-r * dt), v = this.v, tired = 1 - sat((f.st ?? 100) / 45), m = MOVES[f.act], e = EVADE[f.act], t = f.t;
     this.root.position.set(f.x, 0, f.z); this.root.rotation.y = f.yaw;
@@ -59,14 +61,14 @@ export class Boxer {
     const G = [V(-0.12, 1.475 + bob - tired * 0.05, -0.36), V(0.1, 1.45 + bob - tired * 0.06, -0.23)], dirT = [V(0.12, 0.9, -0.42), V(-0.08, 0.95, -0.3)], pole = [V(-0.45, -1, 0.15), V(0.45, -1, 0.15)]; let rate = 16, hr = 20;
     if (f.guard) { if (f.low) { G[0].set(-0.13, 1.2, -0.3); G[1].set(0.13, 1.18, -0.27); T.lean = 0.24; T.py -= 0.05; } else { G[0].set(-0.075, 1.55, -0.27); G[1].set(0.075, 1.54, -0.25); T.lean = 0.2; T.hp = 0.18; } dirT[0].set(0.05, 1, -0.12); dirT[1].set(-0.05, 1, -0.12); pole[0].set(-0.2, -1, -0.2); pole[1].set(0.2, -1, -0.2); hr = 32; }
     if (m) {
-      const q = P[f.act], i = m.h, u = t / m.wind, r = (t - m.wind) / (m.end - m.wind), ch = u < 0.42 ? sm(u / 0.42) : u < 1 ? 1 : 0, x = u < 0.42 ? 0 : u < 1 ? 1 - (1 - (u - 0.42) / 0.58) ** 2.2 : 1 - sm((r - 0.12) / 0.62), body = f.body;
-      const dy = body ? (m.kind === 'u' ? -0.42 : -0.43) : 0, far = Math.min(m.kind === 's' ? 1.02 : m.kind === 'o' ? 0.95 : 0.8, Math.max(0.44, (o.td ?? 1) - 0.2));
+      const q = P[f.act], i = m.h, u = t / m.wind, r = (t - m.wind) / (m.end - m.wind), CH = 0.5, ch = u < CH ? sm(u / CH) : u < 1 ? 1 : 0, x = u < CH ? 0 : u < 1 ? ((u - CH) / (1 - CH)) ** 1.55 : 1 - sm((r - 0.2) / 0.62), body = f.body; // 당겼다가 점점 빨라지며 꽂는다
+      const dy = body ? (m.kind === 'u' ? -0.42 : -0.43) : 0, far = Math.min(m.kind === 's' ? 1.02 : m.kind === 'o' ? 0.95 : 0.8, Math.max(0.44, (o.td ?? 1) - 0.13));
       const s = V(...q.s).add(V(0, dy * 0.8, 0)), c = V(...q.c).add(V(0, dy, 0)), en = V(m.kind === 'h' ? (i ? -0.06 : 0.06) : 0, (m.kind === 'u' ? 1.6 : 1.57) + dy, -far); if (m.kind === 's') c.lerpVectors(s, en, 0.5); else c.z = -Math.min(0.62, far * 0.72);
-      const w = u < 0.42 ? V().lerpVectors(G[i], s, ch) : u < 1 ? V().set((1 - x) ** 2 * s.x + 2 * (1 - x) * x * c.x + x * x * en.x, (1 - x) ** 2 * s.y + 2 * (1 - x) * x * c.y + x * x * en.y, (1 - x) ** 2 * s.z + 2 * (1 - x) * x * c.z + x * x * en.z) : V().lerpVectors(G[i], en, x);
+      const w = u < CH ? V().lerpVectors(G[i], s, ch) : u < 1 ? V().set((1 - x) ** 2 * s.x + 2 * (1 - x) * x * c.x + x * x * en.x, (1 - x) ** 2 * s.y + 2 * (1 - x) * x * c.y + x * x * en.y, (1 - x) ** 2 * s.z + 2 * (1 - x) * x * c.z + x * x * en.z) : V().lerpVectors(G[i], en, x);
       G[i].copy(w); pole[i].set(...q.pole); const act = u < 1 ? sat(u * 2.5) : x;
       if (m.kind === 's') dirT[i].set(0, 0.02, -1); else if (m.kind === 'h') dirT[i].set(i ? -0.9 : 0.9, 0.05, -0.55); else if (m.kind === 'u') dirT[i].set(0, 1, -0.35); else dirT[i].set(-0.15, -0.35, -1);
       dirT[i].lerp(V(0, 0.9, -0.4), 1 - act); G[1 - i].set(i ? -0.1 : 0.09, 1.5, -0.2); // 안 쓰는 손은 턱을 지킨다
-      T.tw = u < 0.42 ? mix(BASE, q.tw[0], ch) : mix(u < 1 ? q.tw[0] : BASE, q.tw[1], x); T.py -= q.dip * (m.kind === 'u' ? (u < 1 ? 1 - x * 1.25 : -0.25 * x) : act) + (body ? 0.17 * act : 0); T.lean += (body ? 0.3 : m.kind === 's' ? 0.14 : 0.07) * act; T.sz = -0.1 * x; T.leanX = m.kind === 'o' ? -0.22 * x : m.kind === 'h' ? (i ? -0.08 : 0.08) * x : 0; rate = 34; hr = 60;
+      T.tw = u < CH ? mix(BASE, q.tw[0], ch) : mix(u < 1 ? q.tw[0] : BASE, q.tw[1], x); T.py -= q.dip * (m.kind === 'u' ? (u < 1 ? 1 - x * 1.25 : -0.25 * x) : act) + (body ? 0.17 * act : 0); T.lean += (body ? 0.3 : m.kind === 's' ? 0.2 : 0.1) * act; T.sz = 0.05 * ch * (u < 1 ? 1 - x : 0) - 0.17 * x; T.leanX = m.kind === 'o' ? -0.22 * x : m.kind === 'h' ? (i ? -0.08 : 0.08) * x : 0; rate = 46; hr = 95;
     } else if (e) {
       const on = f.act === 'duck' ? sm(t / 0.13) * (1 - sm((t - 0.42) / 0.13)) : sm(t / 0.12) * (1 - sm((t - e.b) / (e.end - e.b))); G[0].set(-0.1, 1.5, -0.25); G[1].set(0.1, 1.48, -0.22); rate = 30; hr = 34;
       if (f.act === 'duck') { T.py -= 0.27 * on; T.lean += 0.42 * on; T.hp = 0.28 * on; }
@@ -75,7 +77,7 @@ export class Boxer {
       else { T.lean -= 0.62 * on; T.sz = 0.1 * on; T.hp = -0.05 * on; T.py -= 0.04 * on; }
       const dy = T.py - 0.925; for (const g of G) { g.y += dy * 1.15 - Math.max(0, T.lean - 0.2) * 0.35; g.x += T.sx - T.leanX * 0.6; g.z -= Math.max(-0.3, T.lean - 0.15) * 0.5; }
     } else if (f.act === 'hurt' || f.act === 'stun') {
-      const on = 1 - sm(t / Math.max(0.1, f.dur)); if (f.hb) { T.lean += 0.4 * on; T.py -= 0.08 * on; G[0].set(-0.1, 1.25, -0.26); G[1].set(0.1, 1.25, -0.24); } else if (f.act === 'stun') { G[0].set(-0.42, 1.3, -0.3); T.tw = BASE + 0.35 * on; T.lean -= 0.1 * on; } else if (f.dir === 2) { T.lean -= 0.34 * on; T.hp = -0.6 * on; } else if (f.dir) { T.hy = f.dir * 0.8 * on; T.tw += f.dir * 0.45 * on; T.leanX = f.dir * -0.16 * on; } else { T.lean -= 0.3 * on; T.hp = -0.4 * on; } rate = 40;
+      const on = (1 - sm(t / Math.max(0.1, f.dur))) * (f.hs || 1); if (f.hb) { T.lean += 0.4 * on; T.py -= 0.08 * on; G[0].set(-0.1, 1.25, -0.26); G[1].set(0.1, 1.25, -0.24); } else if (f.act === 'stun') { G[0].set(-0.42, 1.3, -0.3); T.tw = BASE + 0.35 * on; T.lean -= 0.1 * on; } else if (f.dir === 2) { T.lean -= 0.4 * on; T.hp = -0.8 * on; T.py += 0.03 * on; } else if (f.dir) { T.hy = f.dir * 1.05 * on; T.hr = f.dir * 0.3 * on; T.tw += f.dir * 0.5 * on; T.leanX = f.dir * -0.22 * on; } else { T.lean -= 0.36 * on; T.hp = -0.58 * on; T.sz = 0.07 * on; } rate = 60;
     } else if (f.act === 'clinch') { G[0].set(-0.3, 1.38, -0.5); G[1].set(0.3, 1.38, -0.5); dirT[0].set(0.8, 0, -0.5); dirT[1].set(-0.8, 0, -0.5); pole[0].set(-1, -0.2, 0); pole[1].set(1, -0.2, 0); T.lean = 0.26; T.hy = 0.5; }
     else if (o.win) { G[0].set(-0.38, 1.98 + bob * 4, -0.05); G[1].set(0.38, 1.98 - bob * 4, -0.05); dirT[0].set(-0.1, 1, 0); dirT[1].set(0.1, 1, 0); pole[0].set(-1, 0.1, 0); pole[1].set(1, 0.1, 0); T.lean = -0.04; T.tw = 0; rate = 9; hr = 9; }
     for (const n in T) v[n] += (T[n] - v[n]) * k(rate);
