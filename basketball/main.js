@@ -14,7 +14,9 @@ const set = { sens: +store.get('sens', 1), vol: +store.get('vol', 0.7), assist: 
 await Promise.race([document.fonts.load('40px "Black Han Sans"', '현황 0123 ABC').catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
 
 // ───── 화면 준비
-const renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' });
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); }
+catch (e) { $('loading').textContent = '3D 그래픽(WebGL)을 켤 수 없어요. 크롬 설정에서 "그래픽 가속 사용"을 켜고 다시 열어 주세요.'; throw e; }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.08, 120), arena = buildArena(scene, renderer);
 const fit = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
