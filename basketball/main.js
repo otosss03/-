@@ -14,9 +14,17 @@ const set = { sens: +store.get('sens', 1), vol: +store.get('vol', 0.7), assist: 
 await Promise.race([document.fonts.load('40px "Black Han Sans"', '현황 0123 ABC').catch(() => {}), new Promise((r) => setTimeout(r, 2500))]);
 
 // ───── 화면 준비
-let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: true, powerPreference: 'high-performance' }); }
-catch (e) { $('loading').textContent = '3D 그래픽(WebGL)을 켤 수 없어요. 크롬 설정에서 "그래픽 가속 사용"을 켜고 다시 열어 주세요.'; throw e; }
+let renderer, why = '';
+for (const o of [{ antialias: true, powerPreference: 'high-performance' }, { antialias: false }, { antialias: false, powerPreference: 'low-power', precision: 'mediump' }]) { // 안 되면 더 가벼운 옵션으로 다시 시도
+  const c = $('view').cloneNode(); $('view').replaceWith(c); c.addEventListener('webglcontextcreationerror', (e) => { why = e.statusMessage || why; });
+  try { renderer = new THREE.WebGLRenderer({ canvas: c, ...o }); break; } catch (e) { why = why || e.message; }
+}
+if (!renderer) {
+  const L = $('loading'), add = (t, cls) => { const p = document.createElement('p'); p.textContent = t; p.className = cls; L.append(p); };
+  L.textContent = ''; const d = document.createElement('div'); L.append(d);
+  add('이 브라우저에서 3D 그래픽이 꺼져 있어요', 'big'); add('1. 새 탭 주소창에 chrome://settings/system 을 입력하세요 (엣지는 edge://settings/system)', ''); add('2. "가능한 경우 그래픽 가속 사용"을 켜세요', ''); add('3. "다시 시작"을 누르고 이 페이지를 다시 여세요', ''); add('원인: ' + why.slice(0, 300), 'why');
+  d.append(...L.querySelectorAll('p')); throw new Error('WebGL: ' + why);
+}
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75)); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
 const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(62, 1, 0.08, 120), arena = buildArena(scene, renderer);
 const fit = () => { renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); }; addEventListener('resize', fit); fit();
