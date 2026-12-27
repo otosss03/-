@@ -217,6 +217,7 @@ export class Player {
       else if (mode === 'hang') { if (r) { w.set(0.14, 2.13, -0.1); t.set(0.14, 2.26, -0.2); } else { w.set(-0.36, 1.2, -0.2); t.set(-0.42, 1.1, -0.34); } }
       else if (mode === 'block') { w.set(a.s * 0.2, 2.16, -0.2); t.set(a.s * 0.23, 2.36, -0.24); }
       else if (mode === 'win') { w.set(a.s * 0.42, 2.0 + 0.05 * Math.sin(tm * 9), -0.05); t.set(a.s * 0.48, 2.18 + 0.05 * Math.sin(tm * 9), -0.08); }
+      else if (mode === 'pass') { w.set(a.s * 0.13, 1.34, -0.5); t.set(a.s * 0.17, 1.36, -0.68); rate = 40; }
       else if (mode === 'steal' && r) { w.set(0.16, 0.98, -0.62); t.set(0.02, 0.98, -0.78); rate = 30; }
       else { // 달리기 팔 흔들기
         swing(1);

@@ -3,15 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>현황 농구 1대1</title>
-<meta name="description" content="브라우저에서 바로 하는 3D 농구. 혼자 연습하거나 링크로 친구를 불러 1대1.">
+<title>현황 농구</title>
+<meta name="description" content="브라우저에서 바로 하는 3D 농구. 혼자 연습하거나 방을 만들어 친구들과 1대1, 2대2.">
 <meta name="theme-color" content="#c8201b">
-<meta property="og:title" content="현황 농구 1대1">
-<meta property="og:description" content="링크를 누르면 바로 3D 농구 1대1">
+<meta property="og:title" content="현황 농구">
+<meta property="og:description" content="링크를 누르면 바로 3D 농구 1대1, 2대2">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23d2652c'/><path d='M1 16h30M16 1v30M5 5q10 11 0 22M27 5q-10 11 0 22' stroke='%231b100b' stroke-width='2' fill='none'/></svg>">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
-<link rel="stylesheet" href="style.css?5">
+<link rel="stylesheet" href="style.css?7">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
@@ -27,7 +27,8 @@
   <div id="gauge"><div class="nums"><span>힘 <b id="pw">45</b></span><span>각도 <b id="ang">46°</b></span></div><div class="bar"><div class="fill"></div><i id="ideal" hidden></i></div></div>
   <div id="jump"><div></div></div>
   <ul class="keys" id="keysPractice" hidden><li><kbd>R</kbd>공 가져오기</li><li><kbd>1</kbd>자유투 <kbd>2</kbd>3점 <kbd>3</kbd>백보드 <kbd>4</kbd>코너</li><li><kbd>T</kbd>궤적 보기</li></ul>
-  <ul class="keys" id="keysMatch" hidden><li><kbd>좌클릭</kbd>스틸 (공이 없을 때)</li><li><kbd>Space</kbd>블록 (공이 없을 때)</li></ul>
+  <ul class="keys" id="keysMatch" hidden><li id="keyPass"><kbd>E</kbd>패스</li><li><kbd>좌클릭</kbd>스틸 (공이 없을 때)</li><li><kbd>Space</kbd>블록 (공이 없을 때)</li></ul>
+  <div id="specbar" hidden><b>관전 중</b><span id="specWho">중계 화면</span><button id="specNext">시점 바꾸기</button><button id="specQuit">나가기</button></div>
 </div>
 
 <main id="menu" class="screen" hidden>
@@ -36,15 +37,16 @@
     <p id="notice" role="alert" hidden></p>
     <label class="field">이름<input id="name" maxlength="10" placeholder="경기에 보일 이름" autocomplete="off"></label>
     <div class="acts">
-      <button id="goJoin" hidden>친구 방에 입장</button>
-      <button id="goPractice" class="primary">혼자 연습</button>
-      <button id="goHost">친구랑 1대1</button>
+      <button id="goJoin" class="primary" hidden>초대받은 방에 입장</button>
+      <button id="goLobby" class="primary">멀티 플레이</button>
+      <button id="goPractice">혼자 연습</button>
     </div>
     <dl class="ctl">
       <dt>W A S D</dt><dd>이동</dd><dt>Shift</dt><dd>달리기</dd>
       <dt>마우스</dt><dd>던지는 방향과 각도</dd><dt>우클릭 누르기</dt><dd>힘 조절 (휠로 1씩)</dd>
       <dt>좌클릭</dt><dd>던지기</dd><dt>Ctrl 또는 C</dt><dd>드리블</dd>
-      <dt>Space</dt><dd>점프, 길게 누르면 더 높이</dd><dt>덩크</dt><dd>골대 앞 높은 점프 중 좌클릭</dd>
+      <dt>Space</dt><dd>점프, 길게 누르면 더 높이</dd><dt>덩크</dt><dd>골대 바로 앞에서 높이 점프한 뒤 좌클릭</dd>
+      <dt>E</dt><dd>패스 (2대2)</dd><dt>수비</dt><dd>좌클릭 스틸, Space 블록</dd>
     </dl>
     <details><summary>설정</summary>
       <label class="row">마우스 감도<input id="sens" type="range" min="0.2" max="2.5" step="0.05"></label>
@@ -55,13 +57,24 @@
   </div>
 </main>
 
-<section id="wait" class="screen" hidden><div class="panel">
-  <h2 id="waitTitle"></h2><p id="waitText"></p>
-  <div id="inviteBox" hidden><input id="invite" readonly aria-label="초대 링크"><button id="copy" class="primary">링크 복사</button></div>
-  <div class="acts"><button id="startMatch" class="primary" hidden>경기 시작</button><button id="waitBack">나가기</button></div>
+<section id="lobby" class="screen" hidden><div class="panel wide">
+  <header><h2>방 목록</h2><button id="refresh" class="sm">새로고침</button></header>
+  <div id="rooms" aria-live="polite"></div>
+  <div class="make"><label>방식<select id="newSize"><option value="2">1대1</option><option value="4">2대2</option></select></label><label class="chk"><input id="private" type="checkbox">비공개 (링크로만 입장)</label><button id="makeRoom" class="primary">방 만들기</button></div>
+  <div><button id="lobbyBack" class="sm">뒤로</button></div>
 </div></section>
-<section id="pause" class="screen" hidden><div class="panel small"><h2>일시정지</h2><p id="pauseText"></p><div class="acts"><button class="primary">계속하기</button><button id="pauseQuit">나가기</button></div></div></section>
-<section id="over" class="screen" hidden><div class="panel small"><h2 id="overTitle"></h2><p id="overScore"></p><div class="acts"><button id="again" class="primary">한 판 더</button><button id="overQuit">나가기</button></div></div></section>
-<script type="module" src="main.js?5"></script>
+<section id="room" class="screen" hidden><div class="panel wide">
+  <header><h2 id="roomTitle"></h2><div class="seg"><button id="size2" class="sm">1대1</button><button id="size4" class="sm">2대2</button></div></header>
+  <p id="roomResult" hidden></p>
+  <div class="teams"><div id="team0" class="team t0"></div><div id="team1" class="team t1"></div></div>
+  <div class="specs"><b>관전</b><div id="spec"></div><button id="toSpec" class="sm">관전하기</button></div>
+  <div id="inviteBox"><p id="roomOpen"></p><div class="inv"><input id="invite" readonly aria-label="초대 링크"><button id="copy">링크 복사</button></div></div>
+  <p id="roomHint"></p>
+  <div class="acts"><button id="startMatch" class="primary">경기 시작</button><button id="roomQuit">나가기</button></div>
+</div></section>
+<section id="wait" class="screen" hidden><div class="panel"><h2 id="waitTitle"></h2><div><button id="waitBack">취소</button></div></div></section>
+<section id="pause" class="screen" hidden><div class="panel small"><h2 id="pauseTitle">일시정지</h2><p id="pauseText"></p><div class="acts"><button class="primary">계속하기</button><button id="pauseQuit">나가기</button></div></div></section>
+<section id="over" class="screen" hidden><div class="panel small"><h2 id="overTitle"></h2><p id="overScore"></p><p>잠시 뒤 대기실로 돌아가요.</p><div><button id="overQuit">방 나가기</button></div></div></section>
+<script type="module" src="main.js?7"></script>
 </body>
 </html>
