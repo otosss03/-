@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as P from './physics.js';
-import { Player } from './player.js';
+import { Player } from './player.js?4';
 import { buildArena, ballMesh } from './arena.js';
 import { initSound, play, setVolume } from './sound.js';
 import { Link, newCode } from './net.js';
@@ -191,7 +191,7 @@ function tickMe(h) {
   const moving = mx || mz; if (mine && !p.drOn && !p.air && moving) p.carry += h; else if (!moving && !mine) p.carry = 0;
   const trav = inMatch() && mine && !p.drOn && p.carry > 1.2;
   let sp = run ? 6.6 : 3.6; if (mz < 0) sp = 3; if (p.aim) sp = 1.7; if (trav) sp = 1.5; sp *= 1 - 0.3 * p.charge; if (mine && run) sp *= 0.94;
-  const tx = ((fx * mz + rx * mx) / ml) * sp, tz = ((fz * mz + rz * mx) / ml) * sp, k = p.air ? 2.2 : 24, dx = tx - p.vx, dz = tz - p.vz, dl = Math.hypot(dx, dz), ac = Math.min(1, (k * h) / (dl || 1));
+  const tx = ((fx * mz + rx * mx) / ml) * sp, tz = ((fz * mz + rz * mx) / ml) * sp, k = p.air ? 2.2 : ml && (mx || mz) && Math.hypot(tx, tz) >= Math.hypot(p.vx, p.vz) - 0.2 ? 15 : 21, dx = tx - p.vx, dz = tz - p.vz, dl = Math.hypot(dx, dz), ac = Math.min(1, (k * h) / (dl || 1));
   if (!p.air && dl > 5.5 && Math.random() < 0.06) play('squeak'); p.vx += dx * ac; p.vz += dz * ac;
   // 점프 (누르고 있으면 힘을 모음)
   if (act && key.Space && !p.air && p.act !== 'shoot') { p.charging = true; p.charge = Math.min(1, p.charge + h / 0.7); }
@@ -200,7 +200,6 @@ function tickMe(h) {
   if (p.air) { p.vy -= P.G * h; p.y += p.vy * h; if (p.y <= 0) { p.y = 0; p.vy = 0; p.air = false; play('floor', 0.8); } }
   p.x += p.vx * h; p.z += p.vz * h; p.x = clamp(p.x, -9, 9); p.z = clamp(p.z, -15.1, 15.1);
   if (inMatch()) { const o = pl[1 - me], ex = p.x - o.x, ez = p.z - o.z, d = Math.hypot(ex, ez); if (d < 0.62 && d > 1e-4 && Math.abs(p.y - o.y) < 1.5) { p.x += (ex / d) * (0.62 - d); p.z += (ez / d) * (0.62 - d); } }
-  if (!p.air) { p.step += Math.hypot(p.vx, p.vz) * h; if (p.step > (run ? 1.6 : 1)) { p.step = 0; play('step'); } }
 }
 function modeOf(i) {
   const p = pl[i]; if (phase === 'over') return sc[i] > sc[1 - i] ? 'win' : 'idle';
@@ -238,7 +237,7 @@ function tick(h) {
     if (phase === 'play') { clock -= h; if (clock <= 0 && owner >= 0 && pl[owner].act !== 'dunk') { const n = 1 - owner; fx1('clock', n); phase = 'scored'; phaseT = 1.5; next = n; } }
     else if (phase === 'scored') { phaseT -= h; if (phaseT <= 0) { if (Math.max(...sc) >= WIN) { phase = 'over'; fx1('over'); } else { resetRound(next); link.send({ t: 'r', p: next }); } } }
   }
-  if (Math.abs(b.x) > 30 || !isFinite(b.x + b.y + b.z)) giveBall(0);
+  if (owner < 0 && auth()) if (Math.abs(b.x) > 30 || !isFinite(b.x + b.y + b.z)) giveBall(0);
 }
 
 // ───── 통신
@@ -336,7 +335,8 @@ function arc() {
   } dots.count = n; dots.instanceMatrix.needsUpdate = true;
 }
 function draw(dt) {
-  pl.forEach((p, i) => { if (!models[i].root.visible) return; p.mode = modeOf(i); models[i].update(p, dt); });
+  pl.forEach((p, i) => { if (!models[i].root.visible) return; p.mode = modeOf(i); models[i].update(p, dt); if (models[i].strike) play('step'); }); // 발이 땅에 닿는 순간에 발소리
+ 
   if (owner >= 0) { models[owner].ballWorld(tmp); b.x = tmp.x; b.y = Math.max(P.BALL_R, tmp.y); b.z = tmp.z; const p = pl[owner], w = p.drOn ? 7 : 0; ballM.rotateX(-w * dt); off.set(0, 0, 0); }
   else { const w = Math.hypot(b.wx, b.wy, b.wz); if (w > 0.01) ballM.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(tmp.set(b.wx / w, b.wy / w, b.wz / w), w * dt)); }
   ballM.position.set(b.x, b.y, b.z).add(off);
@@ -353,7 +353,7 @@ function draw(dt) {
 let prev = performance.now(), acc = 0, slow = 0, ratio = renderer.getPixelRatio(); // 느린 컴퓨터에서는 해상도를 자동으로 낮춘다
 function adapt(ms) { slow = clamp(slow + (ms > 24 ? 1 : -1.5), 0, 90); if (slow >= 90 && ratio > 0.7 && !document.hidden) { slow = 0; ratio *= 0.82; renderer.setPixelRatio(ratio); fit(); } }
 function sim(dt) { acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; if (mode !== 'menu' && (inMatch() || !paused)) tick(1 / 120); } }
-function frame(now) { adapt(now - prev); const dt = Math.min(0.06, (now - prev) / 1000); prev = now; sim(dt); draw(dt); if (!window.__stop) requestAnimationFrame(frame); }
+function frame(now) { adapt(now - prev); const dt = clamp((now - prev) / 1000, 0, 0.06); prev = now; sim(dt); draw(dt); if (!window.__stop) requestAnimationFrame(frame); }
 models[1].root.visible = false; spawn(0, 0); show('menu'); $('loading').remove();
 if (DEBUG) window.H = { get s() { return { mode, me, owner, b, pl, sc, phase, power, clock, prac, seq, seen, names, shot }; }, key, mouse, click, canDunk, launch, willScore, set power(v) { power = v; }, set, step(sec) { for (let i = 0; i < sec * 60; i++) { sim(1 / 60); models.forEach((m, j) => { if (m.root.visible) { pl[j].mode = modeOf(j); m.update(pl[j], 1 / 60); } }); } }, draw: () => draw(1 / 60), giveBall, cam, renderer, scene };
 requestAnimationFrame(frame);
