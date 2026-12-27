@@ -52,6 +52,7 @@ function step(g, p, duty) { // 한 발의 위치 [앞뒤, 높이, 발끝 각도]
 }
 const mix = (a, b, t) => a + (b - a) * t, sat = (v) => Math.max(0, Math.min(1, v));
 
+export { limb, aim, ik }; // 복싱 선수 모델에서도 쓴다
 export class Player {
   constructor({ skin, hair, main, trim, num, shoe }) {
     this.root = new THREE.Group();

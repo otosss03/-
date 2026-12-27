@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>현황 미니게임</title>
+<meta name="description" content="설치 없이 브라우저에서 바로 하는 3D 농구와 복싱. 혼자 하거나 친구들과 1대1, 2대2.">
+<meta name="theme-color" content="#100c0c">
+<meta property="og:title" content="현황 미니게임">
+<meta property="og:description" content="3D 농구와 복싱, 친구들과 1대1, 2대2">
+<meta property="og:image" content="https://otosss03.github.io/-/games/boxing.jpg">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23d8261f'/><path d='M12 8l13 8-13 8z' fill='%23fff'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
+<script>
+// 새 버전 확인: version.json이 이 페이지의 번호와 다르면 저장된 옛 파일을 버리고 스스로 다시 연다
+(() => {
+  const BUILD = '20261227131311', KEY = 'games.update';
+  window.gameUpdate = async (apply = true) => {
+    let b; try { b = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).build; } catch { return false; }
+    if (!b || b === BUILD) return false; if (!apply) return true;
+    try { const [v, t] = (sessionStorage.getItem(KEY) || '').split('|'); if (v === b && Date.now() - t < 60000) return true; sessionStorage.setItem(KEY, b + '|' + Date.now()); } catch { return true; }
+    try { await fetch(location.href.split('#')[0], { cache: 'reload' }); } catch {}
+    location.reload(); return true;
+  };
+  window.gameUpdate();
+})();
+</script>
+<style>
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: #100c0c; color: #fbf3e4; font: 17px/1.5 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif; word-break: keep-all; }
+header { padding: 26px clamp(18px, 4vw, 56px) 20px; } h1 { font: 400 clamp(38px, 5vw, 60px)/1 "Black Han Sans", "Malgun Gothic", sans-serif; }
+main { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; min-height: 440px; }
+a { position: relative; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(20px, 3vw, 44px); overflow: hidden; color: #fff; text-decoration: none; background: #1b1514; }
+a img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s cubic-bezier(.2, .7, .2, 1); } a::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 38%, rgba(8, 5, 5, .9)); }
+a > div { position: relative; z-index: 1; } a:hover img, a:focus-visible img { transform: scale(1.045); } a:focus-visible { outline: 4px solid #ffd070; outline-offset: -4px; }
+h2 { font: 400 clamp(56px, 8vw, 112px)/1 "Black Han Sans", "Malgun Gothic", sans-serif; } p { margin: 8px 0 18px; max-width: 32em; }
+span { display: inline-block; font: 22px/1 "Black Han Sans", "Malgun Gothic", sans-serif; padding: 15px 26px; border-radius: 6px; background: #d8261f; } .box span { background: #2750b8; }
+@media (max-width: 760px) { main { grid-template-columns: 1fr; } a { min-height: 320px; } }
+@media (prefers-reduced-motion: reduce) { a img { transition: none; } a:hover img { transform: none; } }
+</style>
+</head>
+<body>
+<header><h1>현황 미니게임</h1></header>
+<main>
+  <a href="../basketball/?play"><img src="basketball.jpg?v=20261227131311" alt=""><div><h2>농구</h2><p>백보드 슛, 덩크, 블록. 혼자 연습하거나 친구들과 1대1, 2대2.</p><span>농구 하기</span></div></a>
+  <a class="box" href="../boxing/"><img src="boxing.jpg?v=20261227131311" alt=""><div><h2>복싱</h2><p>잽부터 위빙, 어퍼컷까지. AI와 붙거나 친구들과 1대1, 2대2.</p><span>복싱 하기</span></div></a>
+</main>
+</body>
+</html>

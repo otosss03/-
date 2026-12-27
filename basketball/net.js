@@ -1,6 +1,7 @@
 // 멀티 접속: 방장 브라우저에 모두가 WebRTC로 직접 연결한다 (PeerJS 공개 서버는 서로를 찾을 때만 사용)
 // 공개 방은 정해진 번호(R1~R8)를 하나 차지하고, 방 목록은 그 번호들에 말을 걸어 대답하는 방을 보여준다.
-const PREFIX = 'hyeonhwang-hoops-', PROTO = 7, SLOTS = 8, MAX = 10;
+let PREFIX = 'hyeonhwang-hoops-', PROTO = 7; const SLOTS = 8, MAX = 10;
+export function setGame(prefix, proto) { PREFIX = prefix; PROTO = proto; } // 다른 게임이 같은 접속 코드를 쓸 때
 const opts = () => window.__PEER_OPTS || {}, CONN = (k, name) => ({ reliable: true, serialization: 'json', metadata: { k, v: PROTO, name } });
 function load() {
   return window.Peer ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = new URL('./vendor/peerjs.min.js', import.meta.url); s.onload = ok; s.onerror = () => no(new Error('load')); document.head.append(s); });

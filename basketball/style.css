@@ -53,3 +53,4 @@ button.sm { font-size: 16px; padding: 11px 15px; } button:disabled { opacity: .5
 .inv { display: flex; gap: 8px; } .inv button { font-size: 16px; white-space: nowrap; } #roomOpen { font-size: 14px; }
 #specbar { position: absolute; left: 50%; bottom: 28px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 18px; background: rgba(18, 11, 9, .88); border-radius: 6px; pointer-events: auto; text-shadow: none; white-space: nowrap; } #specbar button { font-size: 16px; padding: 10px 13px; }
 @media (max-width: 620px) { .teams { grid-template-columns: 1fr; } #specbar span { display: none; } }
+.back { color: var(--cream); font-weight: 700; text-underline-offset: 4px; }

@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>현황 복싱</title>
+<meta name="description" content="브라우저에서 바로 하는 3D 복싱. AI와 붙거나 방을 만들어 친구들과 1대1, 2대2.">
+<meta name="theme-color" content="#2146a8">
+<meta property="og:title" content="현황 복싱">
+<meta property="og:description" content="링크를 누르면 바로 3D 복싱 1대1, 2대2">
+<meta property="og:image" content="https://otosss03.github.io/-/games/boxing.jpg">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M7 9q0-6 8-6h5q8 0 8 8v6q0 6-6 6H11q-4 0-4-5z' fill='%23c8201b'/><path d='M7 12q-4 0-4 4t5 5' fill='%23a3150f'/><rect x='10' y='24' width='13' height='6' rx='1.5' fill='%23fbf3e4'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
+<link rel="stylesheet" href="../basketball/style.css?v=20261227131311">
+<link rel="stylesheet" href="style.css?v=20261227131311">
+<script>
+// 새 버전 확인: version.json이 이 페이지의 번호와 다르면 저장된 옛 파일을 버리고 스스로 다시 연다
+(() => {
+  const BUILD = '20261227131311', KEY = 'box.update';
+  window.gameUpdate = async (apply = true) => {
+    let b; try { b = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store' })).json()).build; } catch { return false; }
+    if (!b || b === BUILD) return false; if (!apply) return true;
+    try { const [v, t] = (sessionStorage.getItem(KEY) || '').split('|'); if (v === b && Date.now() - t < 60000) return true; sessionStorage.setItem(KEY, b + '|' + Date.now()); } catch { return true; }
+    try { await fetch(location.href.split('#')[0], { cache: 'reload' }); } catch {}
+    location.reload(); return true;
+  };
+  window.gameUpdate();
+})();
+</script>
+<script type="importmap">{"imports":{"three":"../basketball/vendor/three.module.min.js","./fight.js":"./fight.js?v=20261227131311","./boxer.js":"./boxer.js?v=20261227131311","./ring.js":"./ring.js?v=20261227131311","./sound.js":"./sound.js?v=20261227131311","../basketball/net.js":"../basketball/net.js?v=20261227131311","../basketball/player.js":"../basketball/player.js?v=20261227131311"}}</script>
+</head>
+<body class="box">
+<canvas id="view"></canvas>
+<div id="loading">링 여는 중…</div>
+<div id="hurt"></div>
+<div id="hud" hidden>
+  <div id="bars"><div id="sideL" class="side"></div><div id="mid"><span id="rd"></span><b id="clk"></b></div><div id="sideR" class="side r"></div></div>
+  <div id="toast" role="status"><b id="toastBig"></b><span id="toastSmall"></span></div>
+  <div id="call"></div>
+  <div id="mash" hidden><i></i></div>
+  <div id="tip"></div>
+  <div id="move"></div>
+  <ul class="keys" id="keys"><li><kbd>좌클릭</kbd>잽</li><li><kbd>우클릭</kbd>스트레이트</li><li><kbd>Q</kbd><kbd>E</kbd>훅</li><li><kbd>F</kbd><kbd>R</kbd>어퍼컷</li><li><kbd>V</kbd>오버핸드</li><li><kbd>Shift</kbd>+ 펀치 = 바디</li><li><kbd>Space</kbd>가드</li><li><kbd>C</kbd>더킹</li><li><kbd>C+A</kbd><kbd>C+D</kbd>위빙</li><li><kbd>Z</kbd><kbd>X</kbd>슬리핑</li><li><kbd>C+S</kbd>스웨이백</li><li><kbd>G</kbd>클린치</li><li><kbd>T</kbd>1인칭</li><li><kbd>H</kbd>이 목록 숨기기</li><li id="keyTab"><kbd>Tab</kbd>상대 바꾸기</li></ul>
+  <div id="specbar" hidden><b>관전 중</b><span id="specWho">중계 화면</span><button id="specNext">시점 바꾸기</button><button id="specQuit">나가기</button></div>
+</div>
+<main id="menu" class="screen" hidden><div class="panel">
+  <h1>현황 복싱</h1>
+  <p id="notice" role="alert" hidden></p>
+  <label class="field">이름<input id="name" maxlength="10" placeholder="경기에 보일 이름" autocomplete="off"></label>
+  <div class="acts"><button id="goJoin" class="primary" hidden>초대받은 방에 입장</button><button id="goLobby" class="primary">멀티 플레이</button><button id="goSolo">혼자 하기</button></div>
+  <div class="acts"><button id="goGuide" class="sm">기술 배우기</button><a class="btn sm" href="../games/">다른 게임 고르기</a></div>
+  <details><summary>설정</summary>
+    <label class="row">소리<input id="vol" type="range" min="0" max="1" step="0.05"></label>
+    <label class="row">1인칭 시점 (경기 중 T)<input id="first" type="checkbox"></label>
+    <label class="row">전체화면<input id="full" type="checkbox"></label>
+  </details>
+</div></main>
+<section id="solo" class="screen" hidden><div class="panel">
+  <h2>상대 고르기</h2>
+  <div class="pick"><button id="solo-bag">샌드백<small>가만히 있는 상대에게 기술 연습</small></button><button id="solo-easy">AI 쉬움<small>천천히 한 방씩 쳐요</small></button><button id="solo-normal" class="primary">AI 보통<small>피하고 원투로 반격해요</small></button><button id="solo-hard">AI 어려움<small>빈틈을 노려 몰아쳐요</small></button></div>
+  <div><button id="soloBack" class="sm">뒤로</button></div>
+</div></section>
+<section id="guide" class="screen" hidden><div class="panel wide"><header><h2>기술 배우기</h2><button id="guideBack" class="sm">뒤로</button></header><h3>펀치</h3><table><tr><th>잽</th><td class="k">좌클릭</td><td>앞손으로 가장 빠르게 뻗는 펀치. 약하지만 거리를 재고 흐름을 만들어요.</td></tr><tr><th>스트레이트</th><td class="k">우클릭</td><td>뒷손을 허리 회전으로 길게 뻗는 주력 펀치. 잽 다음에 이어 치면 원투예요.</td></tr><tr><th>레프트 훅</th><td class="k">Q</td><td>옆에서 휘어 들어가요. 슬리핑으로는 못 피해요.</td></tr><tr><th>라이트 훅</th><td class="k">E</td><td>레프트 훅보다 조금 느리고 더 세요.</td></tr><tr><th>레프트 어퍼컷</th><td class="k">F</td><td>아래에서 턱으로 올려 쳐요. 붙어야 맞아요.</td></tr><tr><th>라이트 어퍼컷</th><td class="k">R</td><td>숙이고 있는 상대에게 1.4배로 들어가요. 가드도 잘 뚫어요.</td></tr><tr><th>오버핸드</th><td class="k">V</td><td>머리 위로 크게 넘겨 치는 가장 센 펀치. 느려서 빗나가면 위험해요.</td></tr><tr><th>바디 블로</th><td class="k">Shift + 펀치</td><td>배를 쳐요. 피는 적게 깎이지만 스태미나를 크게 빼앗아요.</td></tr></table><h3>방어</h3><table><tr><th>가드</th><td class="k">Space 누르기</td><td>얼굴을 막아요. 어퍼컷과 바디에는 약해요.</td></tr><tr><th>바디 가드</th><td class="k">Shift + Space</td><td>배를 막아요. 대신 얼굴이 비어요.</td></tr><tr><th>패링</th><td class="k">잽·스트레이트가 닿기 직전 Space</td><td>펀치를 쳐내고 상대를 잠깐 굳게 해요.</td></tr><tr><th>더킹</th><td class="k">C</td><td>무릎을 굽혀 머리를 숙여요. 직선 펀치와 훅을 피하지만 어퍼컷에 약해요.</td></tr><tr><th>위빙</th><td class="k">C + A / C + D</td><td>숙이면서 U자로 옆으로 빠져요. 오버핸드까지 피해요.</td></tr><tr><th>슬리핑</th><td class="k">Z / X</td><td>머리만 옆으로 살짝 빼요. 빠르고 체력이 적게 들지만 훅은 못 피해요.</td></tr><tr><th>스웨이백</th><td class="k">C + S</td><td>상체를 뒤로 젖혀요. 모든 펀치를 피하지만 반격이 늦어요.</td></tr><tr><th>클린치</th><td class="k">G</td><td>붙어서 끌어안아 상대를 묶고 숨을 돌려요.</td></tr></table><h3>발과 응용</h3><table><tr><th>풋워크</th><td class="k">W A S D</td><td>항상 상대를 바라보며 움직여요.</td></tr><tr><th>스텝</th><td class="k">W A S D 두 번 빠르게</td><td>순간적으로 파고들거나 빠져요.</td></tr><tr><th>카운터</th><td class="k">피하거나 패링한 직후 펀치</td><td>1.5배로 들어가요. 상대가 치는 순간에 맞혀도 1.3배예요.</td></tr><tr><th>콤비네이션</th><td class="k">왼손과 오른손을 번갈아</td><td>반대 손으로 이어 치면 더 빨리 나가요. 원투, 원투 훅 등이 있어요.</td></tr></table>
+  <p>한 라운드 60초, 3라운드예요. 피가 0이 되면 다운이고, 10을 세기 전에 Space를 연타하면 일어나요. 1대1은 세 번, 2대2는 두 번 다운되면 KO예요. 끝까지 버티면 더 많이 맞힌 쪽이 판정으로 이겨요.</p></div></section>
+<section id="lobby" class="screen" hidden><div class="panel wide">
+  <header><h2>방 목록</h2><button id="refresh" class="sm">새로고침</button></header>
+  <div id="rooms" aria-live="polite"></div>
+  <div class="make"><label>방식<select id="newSize"><option value="2">1대1</option><option value="4">2대2</option></select></label><label class="chk"><input id="private" type="checkbox">비공개 (링크로만 입장)</label><button id="makeRoom" class="primary">방 만들기</button></div>
+  <div><button id="lobbyBack" class="sm">뒤로</button></div>
+</div></section>
+<section id="room" class="screen" hidden><div class="panel wide">
+  <header><h2 id="roomTitle"></h2><div class="seg"><button id="size2" class="sm">1대1</button><button id="size4" class="sm">2대2</button></div></header>
+  <p id="roomResult" hidden></p>
+  <div class="teams"><div id="team0" class="team t0"></div><div id="team1" class="team t1"></div></div>
+  <div class="specs"><b>관전</b><div id="spec"></div><button id="toSpec" class="sm">관전하기</button></div>
+  <label id="botRow" class="botrow">AI를 넣을 때 난이도<select id="botLv"><option value="easy">쉬움</option><option value="normal" selected>보통</option><option value="hard">어려움</option></select></label>
+  <div id="inviteBox"><p id="roomOpen"></p><div class="inv"><input id="invite" readonly aria-label="초대 링크"><button id="copy">링크 복사</button></div></div>
+  <p id="roomHint"></p>
+  <div class="acts"><button id="startMatch" class="primary">경기 시작</button><button id="roomQuit">나가기</button></div>
+</div></section>
+<section id="wait" class="screen" hidden><div class="panel"><h2 id="waitTitle"></h2><div><button id="waitBack">취소</button></div></div></section>
+<section id="pause" class="screen" hidden><div class="panel small"><h2 id="pauseTitle">일시정지</h2><p id="pauseText"></p><div class="acts"><button class="primary">계속하기</button><button id="pauseQuit">나가기</button></div></div></section>
+<section id="over" class="screen" hidden><div class="panel small"><h2 id="overTitle"></h2><p id="overScore"></p><p id="overNote">잠시 뒤 대기실로 돌아가요.</p><div class="acts"><button id="again" class="primary">한 판 더</button><button id="overQuit">나가기</button></div></div></section>
+<script type="module" src="main.js?v=20261227131311"></script>
+</body>
+</html>
