@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>현황 농구 1대1</title>
+<meta name="description" content="브라우저에서 바로 하는 3D 농구. 혼자 연습하거나 링크로 친구를 불러 1대1.">
+<meta name="theme-color" content="#c8201b">
+<meta property="og:title" content="현황 농구 1대1">
+<meta property="og:description" content="링크를 누르면 바로 3D 농구 1대1">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23d2652c'/><path d='M1 16h30M16 1v30M5 5q10 11 0 22M27 5q-10 11 0 22' stroke='%231b100b' stroke-width='2' fill='none'/></svg>">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="loading">경기장 여는 중…</div>
+
+<div id="hud" hidden>
+  <div id="match" class="score" hidden><b id="n0"></b><strong id="s0" class="red">0</strong><span id="clk">24</span><strong id="s1" class="blue">0</strong><b id="n1"></b></div>
+  <dl id="practice" class="stats" hidden><div><dt>성공</dt><dd id="pMade">0/0</dd></div><div><dt>성공률</dt><dd id="pRate">-</dd></div><div><dt>연속</dt><dd id="pStreak">0</dd></div><div><dt>최고 연속</dt><dd id="pBest">0</dd></div></dl>
+  <i id="cross"></i>
+  <div id="toast" role="status"><b id="toastBig"></b><span id="toastSmall"></span></div>
+  <div id="hint"></div>
+  <div id="gauge"><div class="nums"><span>힘 <b id="pw">45</b></span><span>각도 <b id="ang">46°</b></span></div><div class="bar"><div class="fill"></div><i id="ideal" hidden></i></div></div>
+  <div id="jump"><div></div></div>
+  <ul class="keys" id="keysPractice" hidden><li><kbd>R</kbd>공 가져오기</li><li><kbd>1</kbd>자유투 <kbd>2</kbd>3점 <kbd>3</kbd>백보드 <kbd>4</kbd>코너</li><li><kbd>T</kbd>궤적 보기</li></ul>
+  <ul class="keys" id="keysMatch" hidden><li><kbd>좌클릭</kbd>스틸 (공이 없을 때)</li><li><kbd>Space</kbd>블록 (공이 없을 때)</li></ul>
+</div>
+
+<main id="menu" class="screen" hidden>
+  <div class="panel">
+    <h1>현황 농구</h1>
+    <p id="notice" role="alert" hidden></p>
+    <label class="field">이름<input id="name" maxlength="10" placeholder="경기에 보일 이름" autocomplete="off"></label>
+    <div class="acts">
+      <button id="goJoin" hidden>친구 방에 입장</button>
+      <button id="goPractice" class="primary">혼자 연습</button>
+      <button id="goHost">친구랑 1대1</button>
+    </div>
+    <dl class="ctl">
+      <dt>W A S D</dt><dd>이동</dd><dt>Shift</dt><dd>달리기</dd>
+      <dt>마우스</dt><dd>던지는 방향과 각도</dd><dt>우클릭 누르기</dt><dd>힘 조절 (휠로 1씩)</dd>
+      <dt>좌클릭</dt><dd>던지기</dd><dt>Ctrl 또는 C</dt><dd>드리블</dd>
+      <dt>Space</dt><dd>점프, 길게 누르면 더 높이</dd><dt>덩크</dt><dd>골대 앞 높은 점프 중 좌클릭</dd>
+    </dl>
+    <details><summary>설정</summary>
+      <label class="row">마우스 감도<input id="sens" type="range" min="0.2" max="2.5" step="0.05"></label>
+      <label class="row">소리<input id="vol" type="range" min="0" max="1" step="0.05"></label>
+      <label class="row">슛 보정 (거의 맞으면 들어감)<input id="assist" type="checkbox"></label>
+      <label class="row">전체화면 (Ctrl+W로 창 닫힘 방지)<input id="full" type="checkbox"></label>
+    </details>
+  </div>
+</main>
+
+<section id="wait" class="screen" hidden><div class="panel">
+  <h2 id="waitTitle"></h2><p id="waitText"></p>
+  <div id="inviteBox" hidden><input id="invite" readonly aria-label="초대 링크"><button id="copy" class="primary">링크 복사</button></div>
+  <div class="acts"><button id="startMatch" class="primary" hidden>경기 시작</button><button id="waitBack">나가기</button></div>
+</div></section>
+<section id="pause" class="screen" hidden><div class="panel small"><h2>일시정지</h2><p id="pauseText"></p><div class="acts"><button class="primary">계속하기</button><button id="pauseQuit">나가기</button></div></div></section>
+<section id="over" class="screen" hidden><div class="panel small"><h2 id="overTitle"></h2><p id="overScore"></p><div class="acts"><button id="again" class="primary">한 판 더</button><button id="overQuit">나가기</button></div></div></section>
+<script type="module" src="main.js"></script>
+</body>
+</html>
