@@ -1,6 +1,6 @@
 // NBA 규격 코트와 경기장 (전부 3D 도형으로 생성)
 import * as THREE from 'three';
-import { COURT, HOOPS, RIM_Y, RIM_R, TUBE, FACE, BOARD, BALL_R } from './physics.js?5';
+import { COURT, HOOPS, RIM_Y, RIM_R, TUBE, FACE, BOARD, BALL_R } from './physics.js';
 const RED = '#c8201b', DARK = '#17110e';
 const FONT = '"Black Han Sans", "Arial Black", sans-serif';
 const tex = (cv, o = {}) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; Object.assign(t, o); return t; };

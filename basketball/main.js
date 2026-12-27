@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import * as P from './physics.js?5';
-import { Player } from './player.js?7';
-import { buildArena, ballMesh } from './arena.js?5';
+import * as P from './physics.js';
+import { Player } from './player.js';
+import { buildArena, ballMesh } from './arena.js';
 import { initSound, play, setVolume } from './sound.js';
-import { Host, Guest, Finder } from './net.js?7';
+import { Host, Guest, Finder } from './net.js';
 
 const $ = (id) => document.getElementById(id), RAD = Math.PI / 180, clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const store = { get(k, d) { try { return localStorage.getItem('hoops.' + k) ?? d; } catch { return d; } }, set(k, v) { try { localStorage.setItem('hoops.' + k, v); } catch {} } };
@@ -333,7 +333,7 @@ function hostData(m, d) { // 방장이 받는 메시지
   }
 }
 function guestData(d) { // 참가자·관전자가 받는 메시지
-  if (d.t === 'full') return leave('방에 자리가 없어요. 다른 방에 들어가거나 새로 만들어 보세요.'); if (d.t === 'ver') return leave('게임이 업데이트됐어요. Ctrl+F5로 새로고침한 뒤 다시 들어와 주세요.'); if (d.t === 'kick') return leave('방장이 내보냈어요.');
+  if (d.t === 'full') return leave('방에 자리가 없어요. 다른 방에 들어가거나 새로 만들어 보세요.'); if (d.t === 'ver') { const c = joinCode; leave(); wait('새 버전으로 바꾸는 중…'); window.hoopsUpdate?.(false).then((old) => { if (old) { back.set(c); window.hoopsUpdate(); } else leave('방장이 예전 버전으로 게임을 켜 둔 상태예요. 방장이 방을 나갔다가 다시 만들면 돼요.'); }); return; } if (d.t === 'kick') return leave('방장이 내보냈어요.');
   if (d.t === 'ro') { applyRoster(d); return; }
   if (d.t === 'go') { startMatch(clamp(d.p | 0, 0, 3)); return; }
   if (!inMatch()) return;
@@ -402,8 +402,9 @@ function makeRoom(open) {
   leave(); isHost = true; me = 0; size = +$('newSize').value === 4 ? 4 : 2; room.host = myName(); room.seats = ['me', null, null, null]; lastResult = ''; wait('방을 만드는 중…');
   link = new Host({ ready: (c) => { room.code = c; roster(); }, join: (m) => { m.name = clean(m.name); if (mode === 'room') { const s = freeSeat(); if (s >= 0) room.seats[s] = m.id; } roster(); }, leave: memberLeft, data: hostData, error: (t) => leave(ERR[t] || ERR.net) }); link.open(open).catch(() => leave(ERR.load));
 }
+let joinCode = '';
 function joinRoom(code) {
-  leave(); isHost = false; me = -1; initSound(); wait('입장하는 중…');
+  leave(); joinCode = code; isHost = false; me = -1; initSound(); wait('입장하는 중…');
   link = new Guest({ open: () => {}, data: guestData, left: () => leave('방장이 나가서 방이 닫혔어요.'), error: (t) => leave(ERR[t] || ERR.net) }); link.join(code, myName()).catch(() => leave(ERR.load));
 }
 function openLobby() { leave(); mode = 'lobby'; myName(); show('lobby'); $('rooms').replaceChildren(el('p', 'dim', '방을 찾는 중…')); finder = new Finder({ update: renderLobby, error: () => { $('rooms').replaceChildren(el('p', 'dim', ERR.net)); } }); finder.start().catch(() => leave(ERR.load)); }
@@ -428,7 +429,7 @@ function begin(m) {
 }
 function startPractice() { leave(); me = 0; isHost = true; size = 2; names = ['나', '', '', '']; prac = { a: 0, m: 0, st: 0, best: prac.best, pts: 0 }; begin('practice'); resetRound(0); grab(); }
 function startMatch(h) { sc = [0, 0]; begin('match'); resetRound(h); phase = 'ready'; ui(); if (me >= 0 && paused && !DEBUG) try { $('view').requestPointerLock()?.catch?.(() => {}); } catch {} if (DEBUG) { paused = false; ui(); } }
-function leave(msg) { link?.close(); link = null; finder?.close(); finder = null; mode = 'menu'; phase = 'play'; paused = true; if (document.pointerLockElement) document.exitPointerLock(); me = 0; owner = 0; size = 2; names = ['나', '', '', '']; spawn(0, 0); bodies(); show('menu'); $('notice').textContent = msg || ''; $('notice').hidden = !msg; }
+function leave(msg) { link?.close(); link = null; finder?.close(); finder = null; mode = 'menu'; phase = 'play'; paused = true; if (document.pointerLockElement) document.exitPointerLock(); me = 0; owner = 0; size = 2; names = ['나', '', '', '']; spawn(0, 0); bodies(); show('menu'); $('notice').textContent = msg || ''; $('notice').hidden = !msg; if (msg === undefined) setTimeout(() => autoUpdate(), 300); }
 const ERR = { 'peer-unavailable': '방을 찾을 수 없어요. 방장이 방을 열어 둔 상태인지 확인해 주세요.', timeout: '연결이 안 됐어요. 회사나 학교 와이파이라면 휴대폰 핫스팟으로 바꿔 보세요.', load: '접속 기능을 불러오지 못했어요. 새로고침해 주세요.', 'browser-incompatible': '이 브라우저는 멀티를 지원하지 않아요. 크롬으로 열어 주세요.', slots: '공개 방 8개가 모두 찼어요. "비공개"를 켜고 만들면 링크로 할 수 있어요.', net: '접속 서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.' };
 $('name').value = store.get('name', '');
 $('goPractice').onclick = startPractice; $('goLobby').onclick = openLobby; $('makeRoom').onclick = () => makeRoom(!$('private').checked); $('refresh').onclick = () => finder?.scan();
@@ -485,6 +486,14 @@ function sim(dt) { acc += dt; while (acc >= 1 / 120) { acc -= 1 / 120; if (inGam
 function frame(now) { adapt(now - prev); const dt = clamp((now - prev) / 1000, 0, 0.06); prev = now; sim(dt); draw(dt); if (!window.__stop) requestAnimationFrame(frame); }
 // 방장이 다른 탭을 보고 있어도 경기가 멈추지 않게, 숨은 탭에서는 워커 타이머로 돌린다
 try { const wk = new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),33)'], { type: 'text/javascript' }))); wk.onmessage = () => { if (!document.hidden || !inMatch() || window.__stop) return; const n = performance.now(), dt = clamp((n - prev) / 1000, 0, 0.1); prev = n; sim(dt); models.forEach((m, i) => { if (m.root.visible) { pl[i].mode = modeOf(i); m.update(pl[i], dt); } }); sendState(); }; } catch {}
-bodies(); spawn(0, 0); show('menu'); $('loading').remove();
+// 업데이트: 경기나 대기실에 있을 때는 건드리지 않고, 메뉴로 돌아오면 바꾼다
+const back = { set(v) { try { sessionStorage.setItem('hoops.back', v); } catch {} }, take() { try { const v = sessionStorage.getItem('hoops.back'); sessionStorage.removeItem('hoops.back'); return v; } catch { return null; } } };
+let updAt = performance.now(); async function autoUpdate() {
+  if (!['menu', 'lobby'].includes(mode) || link || !$('wait').hidden || document.activeElement === $('name') || performance.now() - updAt < 4000) return; updAt = performance.now();
+  if (await window.hoopsUpdate?.(false) && ['menu', 'lobby'].includes(mode) && !link) { if (mode === 'lobby') back.set('lobby'); window.hoopsUpdate(); }
+}
+setInterval(autoUpdate, 30000); document.addEventListener('visibilitychange', () => { if (!document.hidden) autoUpdate(); });
+$('name').addEventListener('input', () => store.set('name', $('name').value.trim().slice(0, 10)));
+bodies(); spawn(0, 0); show('menu'); $('loading').remove(); { const v = back.take(); if (v === 'lobby') openLobby(); else if (v) joinRoom(v); }
 if (DEBUG) window.H = { get s() { return { mode, me, owner, b, pl, sc, phase, power, clock, prac, seq, seen, names, shot, size, room, view, live }; }, key, mouse, click, pass, canDunk, launch, willScore, DUNK, BLOCK, trySteal, set power(v) { power = v; }, set, step(sec) { for (let i = 0; i < sec * 60; i++) { sim(1 / 60); models.forEach((m, j) => { if (m.root.visible) { pl[j].mode = modeOf(j); m.update(pl[j], 1 / 60); } }); } }, draw: () => draw(1 / 60), giveBall, hostData, get link() { return link; }, cam, renderer, scene, nextView };
 requestAnimationFrame(frame);
