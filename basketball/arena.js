@@ -1,6 +1,6 @@
 // NBA 규격 코트와 경기장 (전부 3D 도형으로 생성)
 import * as THREE from 'three';
-import { COURT, HOOPS, RIM_Y, RIM_R, TUBE, FACE, BOARD, BALL_R } from './physics.js';
+import { COURT, HOOPS, RIM_Y, RIM_R, TUBE, FACE, BOARD, BALL_R } from './physics.js?5';
 const RED = '#c8201b', DARK = '#17110e';
 const FONT = '"Black Han Sans", "Arial Black", sans-serif';
 const tex = (cv, o = {}) => { const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; Object.assign(t, o); return t; };
@@ -92,7 +92,7 @@ function hoop(h, scene) {
   // 지지대
   const bar = (y1, z1, y2, z2, w, m) => { const dy = y2 - y1, dz = z2 - z1, b = add(new THREE.BoxGeometry(w, Math.hypot(dy, dz), w), m, 0, (y1 + y2) / 2, (z1 + z2) / 2); b.rotation.x = Math.atan2(dz, dy); return b; };
   bar(3.4, Z(FACE + 0.06), 3.4, Z(3.1), 0.17, steel); bar(1.9, Z(3.3), 3.5, Z(2.9), 0.24, steel); bar(2.0, Z(3.2), 3.35, Z(1.1), 0.09, steel);
-  add(new THREE.BoxGeometry(0.84, 2.1, 1.0), pad, 0, 1.05, Z(3.35)); add(new THREE.BoxGeometry(1.5, 0.34, 1.7), steel, 0, 0.17, Z(3.95));
+  add(new THREE.BoxGeometry(0.84, 2.1, 2.0), pad, 0, 1.05, Z(3.85)); add(new THREE.BoxGeometry(1.5, 0.34, 1.7), steel, 0, 0.17, Z(3.95));
   const [lc, l] = canvas(256, 512); l.fillStyle = RED; l.fillRect(0, 0, 256, 512); l.fillStyle = '#fff'; l.font = `130px ${FONT}`; l.textAlign = 'center'; l.fillText('현', 128, 230); l.fillText('황', 128, 370);
   const lp = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.6), std(0xffffff, 0.7, { map: tex(lc) })); lp.position.set(0, 1.1, Z(3.35 - 0.503)); if (s > 0) lp.rotation.y = Math.PI; g.add(lp);
   return g;

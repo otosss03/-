@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import * as P from './physics.js';
-import { Player } from './player.js?4';
-import { buildArena, ballMesh } from './arena.js';
+import * as P from './physics.js?5';
+import { Player } from './player.js?5';
+import { buildArena, ballMesh } from './arena.js?5';
 import { initSound, play, setVolume } from './sound.js';
 import { Link, newCode } from './net.js';
 
@@ -149,6 +149,7 @@ function fx1(k, ...a) { effect(k, ...a); if (inMatch() && isHost) link.send({ t:
 function effect(k, ...a) {
   if (k === 'score') { const [hi, by, pts, how] = a; play('net'); play('cheer', 1); arena.cheer(1); arena.lamp(true); setTimeout(() => arena.lamp(false), 900); toast(pts ? `${pts}점!` : '덩크!', inMatch() ? `${names[by]} · ${how}` : pts ? how : ''); }
   if (k === 'steal') toast('스틸!', names[a[0]], 1.1); if (k === 'block') { toast('블록!', names[a[0]], 1.1); play('catch'); play('cheer', 0.5); arena.cheer(0.5); }
+  if (k === 'stuck') toast('공이 걸렸어요', `${names[a[0]]} 공격권`);
   if (k === 'clock') { play('buzz'); toast('24초 초과', `${names[a[0]]} 공격권`); }
   if (k === 'over') { play('buzz'); play('cheer', 1); arena.cheer(2); ui(); }
 }
@@ -198,7 +199,7 @@ function tickMe(h) {
   else if (p.charging) { p.charging = false; if (!p.air && act) { p.vy = Math.sqrt(2 * P.G * (0.42 + 0.73 * p.charge)); p.air = true; p.y = 0.001; play('squeak'); } }
   else p.charge = Math.max(0, p.charge - h * 6);
   if (p.air) { p.vy -= P.G * h; p.y += p.vy * h; if (p.y <= 0) { p.y = 0; p.vy = 0; p.air = false; play('floor', 0.8); } }
-  p.x += p.vx * h; p.z += p.vz * h; p.x = clamp(p.x, -9, 9); p.z = clamp(p.z, -15.1, 15.1);
+  p.x += p.vx * h; p.z += p.vz * h; P.pushOut(p);
   if (inMatch()) { const o = pl[1 - me], ex = p.x - o.x, ez = p.z - o.z, d = Math.hypot(ex, ez); if (d < 0.62 && d > 1e-4 && Math.abs(p.y - o.y) < 1.5) { p.x += (ex / d) * (0.62 - d); p.z += (ez / d) * (0.62 - d); } }
 }
 function modeOf(i) {
@@ -213,10 +214,17 @@ function tickFoe(h) {
   let d = (n.yaw - p.yaw) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; p.yaw += d * k; p.pitch += (n.pitch - p.pitch) * k; p.charge += (n.charge - p.charge) * k; p.air = n.air; p.actT += h;
   if (p.drOn) { const o = p.dr; p.dr = (p.dr + h / 0.52) % 1; if (o < 0.5 && p.dr >= 0.5) play('floor', 2.4); }
 }
+let freeT = 0, stuckT = 0; // 공이 풀린 시각, 손이 안 닿는 곳에 걸려 있는 시간
+function unstick(h) { // 골대 위 같은 곳에 걸려 멈추면 돌려준다
+  stuckT = (b.y > 0.6 || b.y < 0) && Math.hypot(b.vx, b.vy, b.vz) < 0.25 ? stuckT + h : 0; if (stuckT < 1.5 && time - freeT < 25) return false;
+  stuckT = 0; freeT = time; if (mode === 'practice') { giveBall(0); toast('공이 걸려서 가져왔어요', '', 1.4); return true; }
+  const n = 1 - lastOwner; fx1('stuck', n); phase = 'scored'; phaseT = 1.5; next = n; return true;
+}
 function tickBall(h) {
-  if (owner >= 0) return;
+  if (owner >= 0) { freeT = time; stuckT = 0; return; }
   for (let i = 0; i < 4; i++) P.stepBall(b, h / 4, onBall);
   off.multiplyScalar(Math.exp(-14 * h)); if (!auth() || phase !== 'play') return;
+  if (unstick(h)) return;
   const v = Math.hypot(b.vx, b.vy, b.vz), age = shot ? time - shot.t : 9;
   for (const i of inMatch() ? [0, 1] : [0]) {
     const p = pl[i], dx = b.x - p.x, dz = b.z - p.z, d = Math.hypot(dx, dz), y = b.y - p.y; if (time < noPick[i] || p.act === 'hang' || p.act === 'dunk') continue;
@@ -245,7 +253,7 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 const pack = (p, i) => [p.x, p.y, p.z, p.vx, p.vy, p.vz, p.yaw, p.pitch, p.charge, p.dr].map(r3).concat([p.air ? 1 : 0, p.drOn ? 1 : 0, p.aim ? 1 : 0, p.act, r3(p.actT), p.rel ? 1 : 0]);
 function unpack(a) {
   if (!Array.isArray(a) || a.length < 16 || !a.slice(0, 10).every(Number.isFinite)) return; const p = pl[1 - me];
-  netFoe = { x: clamp(a[0], -9, 9), y: clamp(a[1], 0, 2), z: clamp(a[2], -15.1, 15.1), vx: clamp(a[3], -9, 9), vy: clamp(a[4], -9, 9), vz: clamp(a[5], -9, 9), yaw: a[6], pitch: a[7], charge: clamp(a[8], 0, 1), air: !!a[10], act: a[13], age: 0 };
+  netFoe = { x: clamp(a[0], -P.ROAM.x, P.ROAM.x), y: clamp(a[1], 0, 2), z: clamp(a[2], -P.ROAM.z, P.ROAM.z), vx: clamp(a[3], -9, 9), vy: clamp(a[4], -9, 9), vz: clamp(a[5], -9, 9), yaw: a[6], pitch: a[7], charge: clamp(a[8], 0, 1), air: !!a[10], act: a[13], age: 0 };
   const d = !!a[11]; if (!p.drOn || !d || Math.abs(p.dr - a[9]) > 0.3) p.dr = clamp(a[9], 0, 1); p.drOn = d; p.aim = !!a[12]; if (p.act !== a[13]) p.actT = 0; p.act = ['shoot', 'dunk', 'hang', 'steal'].includes(a[13]) ? a[13] : ''; p.rel = !!a[15];
 }
 function sendState() {
@@ -324,7 +332,7 @@ function hud() {
   else { T('n0', names[0]); T('n1', names[1]); T('s0', sc[0]); T('s1', sc[1]); T('clk', Math.max(0, Math.ceil(clock))); }
   if (hudN % 3 === 0) { ideal = -1; const hi = fwd(p.yaw)[1] < 0 ? 0 : 1, q = launch(p, power); if (mode === 'practice' && has(me) && set.arc) { const v = P.idealSpeed(q.x, q.y, q.z, elev(p), hi); if (v) ideal = (v - V0) / (V1 - V0); } } hudN++;
   const mk = $('ideal'); mk.hidden = !(ideal >= 0 && ideal <= 1); mk.style.left = ideal * 100 + '%';
-  let hint = ''; if (has(me)) { if (canDunk(p) >= 0) hint = '좌클릭: 덩크!'; else if (inMatch() && p.carry > 1.2 && !p.drOn) hint = '공을 들고 오래 못 뛰어요. Ctrl로 드리블하세요'; } else if (mode === 'practice' && owner < 0 && shot?.done && time - shot.t > 2) hint = 'R: 공 가져오기'; T('hint', hint);
+  let hint = ''; if (has(me)) { if (canDunk(p) >= 0) hint = '좌클릭: 덩크!'; else if (inMatch() && p.carry > 1.2 && !p.drOn) hint = '공을 들고 오래 못 뛰어요. Ctrl로 드리블하세요'; } else if (mode === 'practice' && owner < 0 && time - freeT > 2) hint = 'R: 공 가져오기'; T('hint', hint);
   const txt = inMatch() ? String(Math.max(0, Math.ceil(clock))) : '24'; arena.hoops.forEach((h) => h.clock(txt));
   arena.board(inMatch() ? { top: `먼저 ${WIN}점`, a: names[0], as: sc[0], b: names[1], bs: sc[1] } : mode === 'practice' ? { top: '연습 경기장', a: '성공', as: prac.m, b: '연속', bs: prac.st } : { top: '현황 ARENA', big: '1 ON 1' });
 }
@@ -344,7 +352,7 @@ function draw(dt) {
   if (mode === 'menu') { const a = performance.now() / 14000; cam.position.set(Math.sin(a) * 7.5, 3.1, P.HOOPS[0].z + 6.5 + Math.cos(a) * 4); cam.lookAt(0, 2.2, P.HOOPS[0].z + 1.5); }
   else {
     const [fx, fz] = fwd(p.yaw), back = mouse.r && has(me) ? 3.3 : 4.0; camY += (p.y * 0.75 - camY) * (1 - Math.exp(-14 * dt)); // 몸 바로 뒤 위쪽에서 따라감
-    camP.set(clamp(p.x - fx * back, -10.2, 10.2), Math.max(0.6, 2.72 + camY - Math.sin(p.pitch) * 1.6), clamp(p.z - fz * back, -18, 18)); cam.position.copy(camP); shake *= Math.exp(-6 * dt); cam.position.y += (Math.random() - 0.5) * shake * 0.25;
+    camP.set(clamp(p.x - fx * back, -11.2, 11.2), Math.max(0.6, 2.72 + camY - Math.sin(p.pitch) * 1.6), clamp(p.z - fz * back, -19.2, 19.2)); cam.position.copy(camP); shake *= Math.exp(-6 * dt); cam.position.y += (Math.random() - 0.5) * shake * 0.25;
     const c = Math.cos(p.pitch); look.set(cam.position.x + fx * c, cam.position.y + Math.sin(p.pitch), cam.position.z + fz * c); cam.lookAt(look);
   }
   if (tag.visible) { const o = pl[1 - me]; tag.position.set(o.x, o.y + 2.25, o.z); }

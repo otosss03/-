@@ -18,9 +18,19 @@ for (const h of HOOPS) {
   BOXES.push({ k: 'board', x: 0, y: BOARD.cy, z: z(FACE + BOARD.t), hx: BOARD.hw, hy: BOARD.hh, hz: BOARD.t, e: 0.74, mu: 0.32 });
   BOXES.push({ k: 'rim', x: 0, y: RIM_Y - 0.03, z: z((RIM_R + FACE) / 2 + 0.01), hx: 0.055, hy: 0.022, hz: (FACE - RIM_R) / 2 - 0.01, e: 0.45, mu: 0.4 });
   BOXES.push({ k: 'pad', x: 0, y: 3.35, z: z(1.75), hx: 0.1, hy: 0.12, hz: 1.28, e: 0.4, mu: 0.5 });
-  BOXES.push({ k: 'pad', x: 0, y: 1.05, z: z(3.35), hx: 0.42, hy: 1.05, hz: 0.5, e: 0.35, mu: 0.5 });
+  BOXES.push({ k: 'pad', x: 0, y: 1.05, z: z(3.85), hx: 0.42, hy: 1.05, hz: 1.0, e: 0.35, mu: 0.5 });
+  BOXES.push({ k: 'pad', x: 0, y: 0.17, z: z(3.95), hx: 0.75, hy: 0.17, hz: 0.85, e: 0.35, mu: 0.5 });
 }
-export const PAD = { z: COURT.hz - 1.6 + 2.85, hx: 0.42 };
+// 선수가 다닐 수 있는 범위: 공이 갈 수 있는 곳(WALL)은 어디든 주우러 갈 수 있어야 한다
+export const ROAM = { x: 9, z: 16.9 };
+const BODY = 0.3, POST = [[0.42, HOOPS[1].z + 2.85], [0.75, HOOPS[1].z + 3.1]]; // 골대 기둥 패드와 받침대 [반폭, 앞면 z]
+export function pushOut(p) { // 선수가 경기장 밖이나 골대 기둥 속으로 못 들어가게
+  p.x = Math.max(-ROAM.x, Math.min(ROAM.x, p.x)); p.z = Math.max(-ROAM.z, Math.min(ROAM.z, p.z));
+  for (const [hx, z] of POST) {
+    const dx = hx + BODY - Math.abs(p.x), dz = Math.abs(p.z) - (z - BODY); if (dx <= 0 || dz <= 0) continue;
+    if (dx < dz) p.x = (p.x < 0 ? -1 : 1) * (hx + BODY); else p.z = Math.sign(p.z) * (z - BODY);
+  }
+}
 
 export function newBall() {
   return { x: 0, y: 1, z: 0, vx: 0, vy: 0, vz: 0, wx: 0, wy: 0, wz: 0, into: -1, up: false, hitRim: false, hitBoard: false };
